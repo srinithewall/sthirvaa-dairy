@@ -89,8 +89,8 @@ public class Herd {
     public String getPurpose() { return purpose; }
     public void setPurpose(String purpose) { this.purpose = purpose; }
 
-    /** Body Condition Score, 1 (very thin) to 5 (very fat) in half points; 3 is ideal. Set by eye from the herds table. */
-    @Column(columnDefinition = "DECIMAL(2,1)")
+    /** Body Condition Score, 1 (very thin) to 5 (very fat), quarter points between 2 and 3; 3 is ideal. Set by eye from the herds table. */
+    @Column(columnDefinition = "DECIMAL(3,2)")
     private Double bcs;
 
     @Column(name = "bcs_date")

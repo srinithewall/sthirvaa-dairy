@@ -29,8 +29,8 @@ public class HerdEvent {
     /** Count for poultry events: birds died (BIRD_DEATH) or eggs collected (EGGS_COLLECTED). */
     private Integer quantity;
 
-    /** Body Condition Score of a BCS_SCORED reading, 1-5 in half points. */
-    @Column(columnDefinition = "DECIMAL(2,1)")
+    /** Body Condition Score of a BCS_SCORED reading, 1-5; quarter points between 2 and 3. */
+    @Column(columnDefinition = "DECIMAL(3,2)")
     private Double score;
 
     public Double getScore() { return score; }

@@ -3,15 +3,20 @@
 import React, { useState } from 'react';
 import { X, AlertTriangle, Droplets, Heart, FlaskConical, ShieldAlert, Activity, ArrowRight, TrendingDown } from 'lucide-react';
 
-/* Body Condition Score (BCS), 1-5 for dairy cows in half points around the ideal 3.
+/* Body Condition Score (BCS), 1-5 for dairy cows; quarter points between 2 and 3, where most
+   of the herd sits, so small gains and losses show.
    Pictures are the rear view from the farm's HF reference chart (public/bcs). */
 export const BCS_LEVELS = [
   { score: 1, label: 'Very Thin', tip: 'Ribs, spine, hips very prominent — needs nutrition now',
     frame: 'border-2 border-red-600', text: 'text-red-700', bg: 'bg-red-50' },
   { score: 2, label: 'Thin', tip: 'Ribs and spine easily seen — increase feed',
     frame: 'border-2 border-orange-500', text: 'text-orange-700', bg: 'bg-orange-50' },
+  { score: 2.25, label: 'Thin-Lean', tip: 'Between thin and lean — ribs still showing, start topping up feed',
+    frame: 'border-2 border-orange-400', text: 'text-orange-600', bg: 'bg-orange-50' },
   { score: 2.5, label: 'Lean', tip: 'Ribs faintly seen, hips still angular — top up concentrate',
     frame: 'border-2 border-amber-400', text: 'text-amber-700', bg: 'bg-amber-50' },
+  { score: 2.75, label: 'Near Ideal', tip: 'Almost there — ribs just covered, keep the extra feed going',
+    frame: 'border-2 border-lime-500', text: 'text-lime-700', bg: 'bg-lime-50' },
   { score: 3, label: 'Ideal', tip: 'Smooth topline, good fat cover — maintain diet',
     frame: 'border-[3px] border-green-600', text: 'text-green-700', bg: 'bg-green-50' },
   { score: 3.5, label: 'Good Cover', tip: 'Ribs covered, hips rounded — right at dry-off and calving',
@@ -77,10 +82,10 @@ function LowBcsRiskModal({ onClose }: { onClose: () => void }) {
 
 export const bcsLevel = (bcs?: number | null) => BCS_LEVELS.find(l => l.score === Number(bcs)) ?? null;
 
-/** The reference picture. A half point uses its own photo (public/bcs/bcs-2.5.jpg) when one is
-    added, else the whole-point picture just below it. */
+/** The reference picture. An in-between score uses its own photo (public/bcs/bcs-2.5.jpg) when one
+    is added, else the nearest whole-point picture (2.75 shows 3; 2.25 and 2.5 show 2). */
 function BcsImg({ score, className }: { score: number; className: string }) {
-  const fallback = `/bcs/bcs-${Math.floor(score)}.jpg`;
+  const fallback = `/bcs/bcs-${score - Math.floor(score) > 0.5 ? Math.ceil(score) : Math.floor(score)}.jpg`;
   return (
     <img src={`/bcs/bcs-${score}.jpg`} alt={`BCS ${score}`} className={`object-cover ${className}`}
       onError={e => { if (!e.currentTarget.src.endsWith(fallback)) e.currentTarget.src = fallback; }} />
@@ -105,7 +110,7 @@ export function BcsBadge({ bcs, onClick, size = 36 }: { bcs?: number | null; onC
   );
 }
 
-/** Pick 1-5 (with 2.5 and 3.5) by picture. Full screen on phones, centred dialog on desktop. */
+/** Pick 1-5 (with 2.25, 2.5, 2.75 and 3.5) by picture. Full screen on phones, centred dialog on desktop. */
 export function BcsPickerModal({ animalName, value, scoredToday, onSelect, onClose }: {
   animalName: string; value?: number | null; scoredToday?: boolean; onSelect: (bcs: number | null) => void; onClose: () => void;
 }) {
@@ -133,7 +138,7 @@ export function BcsPickerModal({ animalName, value, scoredToday, onSelect, onClo
             </button>
           )}
           {/* Phone: one row per score. Desktop: tiles side by side like the chart. */}
-          <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5 md:gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-9 gap-2.5 md:gap-3">
             {BCS_LEVELS.map(l => {
               const selected = value === l.score;
               return (

@@ -58,7 +58,8 @@ public class HerdService {
        the herd's bcs/bcsDate always mirror the latest of those events. */
     public static final String BCS_EVENT = "BCS_SCORED";
     private static final java.util.Map<Double, String> BCS_LABELS = java.util.Map.of(
-            1.0, "Very Thin", 2.0, "Thin", 2.5, "Lean", 3.0, "Ideal", 3.5, "Good Cover", 4.0, "Fat", 5.0, "Very Fat");
+            1.0, "Very Thin", 2.0, "Thin", 2.25, "Thin-Lean", 2.5, "Lean", 2.75, "Near Ideal", 3.0, "Ideal",
+            3.5, "Good Cover", 4.0, "Fat", 5.0, "Very Fat");
 
     public static boolean isValidBcs(Double bcs) { return bcs != null && BCS_LABELS.containsKey(bcs); }
 

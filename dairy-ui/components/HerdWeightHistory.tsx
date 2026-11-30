@@ -73,55 +73,29 @@ const fmtMonth = (d: Date) =>
 const kg = (n: number) => `${Math.round(n).toLocaleString("en-IN")} kg`;
 const signed = (n: number, unit: string) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(Math.round(n)).toLocaleString("en-IN")} ${unit}`;
 
-/** Writes the BCS under each weighing that has one, so the chart reads without hovering. */
-const bcsLabels = {
-  id: "bcsLabels",
-  afterDatasetsDraw(chart: any) {
-    const index = chart.data.datasets.findIndex((d: any) => d.label === "Weight");
-    if (index < 0 || !chart.isDatasetVisible(index)) return;
-    const points = chart.data.datasets[index].data as any[];
-    const { ctx } = chart;
-    ctx.save();
-    ctx.font = "600 10px system-ui, sans-serif";
-    ctx.fillStyle = MUTED;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.lineWidth = 3;
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#ffffff";
-    chart.getDatasetMeta(index).data.forEach((el: any, i: number) => {
-      const bcs = points[i]?.reading?.bcs;
-      if (bcs == null) return;
-      const text = `BCS ${bcs}`;
-      ctx.strokeText(text, el.x, el.y + 14);
-      ctx.fillText(text, el.x, el.y + 14);
-    });
-    ctx.restore();
-  },
-};
-
-/** Names the healthy-minimum line at its right end, so it needs no legend entry. */
-const minLabel = {
-  id: "minLabel",
-  afterDatasetsDraw(chart: any) {
-    const i = chart.data.datasets.findIndex((d: any) => d.label === "Minimum healthy weight");
-    if (i < 0) return;
-    const pts = chart.getDatasetMeta(i).data;
-    const last = pts[pts.length - 1];
-    const value = chart.data.datasets[i].data[pts.length - 1]?.y;
-    if (!last || value == null) return;
+/** A faint line where each month starts, so every weighing sits inside its own month. */
+const monthDividers = {
+  id: "monthDividers",
+  beforeDatasetsDraw(chart: any) {
+    const x = chart.scales.x;
     const { ctx, chartArea } = chart;
+    const start = fromDay(x.min);
     ctx.save();
-    ctx.font = "600 10px system-ui, sans-serif";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "bottom";
-    ctx.fillStyle = INK_2;
-    ctx.fillText(`Healthy min ${kg(value)}`, chartArea.right, last.y - 4);
+    ctx.strokeStyle = "#e9e7e1";
+    ctx.lineWidth = 1;
+    for (let y = start.getUTCFullYear(), m = start.getUTCMonth() + 1; ; m++) {
+      const day = Date.UTC(y, m, 1) / DAY_MS;
+      if (day > x.max) break;
+      const px = Math.round(x.getPixelForValue(day)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(px, chartArea.top);
+      ctx.lineTo(px, chartArea.bottom);
+      ctx.stroke();
+    }
     ctx.restore();
   },
 };
 
-/** Months on the 15th: the same spot as each month's milk bar. */
 const monthTicks = (scale: any) => {
   const start = fromDay(scale.min), end = fromDay(scale.max);
   const months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
@@ -241,6 +215,8 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
     type: "linear",
     min: range?.min,
     max: range?.max,
+    // A bar chart pads its x axis by default; off, so the milk strip's months match the weight chart's.
+    offset: false,
     grid: { display: false },
     border: { display: showLabels, color: "#dcdad3" },
     afterBuildTicks: monthTicks,
@@ -351,6 +327,9 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
     },
   };
 
+  // The healthy minimum as it stands at the latest weighing, named in the legend.
+  const latestMin = [...readings].reverse().find(r => r.targetKg != null)?.targetKg ?? null;
+
   const rowsNewestFirst = [...readings].reverse();
 
   if (loading && !data) {
@@ -390,7 +369,7 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
               <span className="w-4 h-[3px] rounded-full" style={{ background: WEIGHT }} /> Weight
             </span>
             <span className="flex items-center gap-1.5 font-semibold text-slate-700">
-              <span className="w-4 border-t-[1.5px] border-dashed border-slate-600" /> Healthy minimum
+              <span className="w-4 border-t-[1.5px] border-dashed border-slate-600" /> Healthy minimum{latestMin != null ? ` · ${kg(latestMin)}` : ""}
             </span>
             {readings.some(r => moodOf(r.weightKg, r.targetKg)) && (
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:ml-auto">
@@ -405,7 +384,7 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
           </div>
 
           <div className="h-64">
-            <Line data={weightData as any} options={weightOptions} plugins={[minLabel, bcsLabels]} />
+            <Line data={weightData as any} options={weightOptions} plugins={[monthDividers]} />
           </div>
 
           {milk.length > 0 && (
@@ -414,7 +393,7 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
                 Milk · L/day, monthly average
               </div>
               <div className="h-24">
-                <Bar data={milkData as any} options={milkOptions} plugins={[milkLabels]} />
+                <Bar data={milkData as any} options={milkOptions} plugins={[monthDividers, milkLabels]} />
               </div>
             </div>
           )}

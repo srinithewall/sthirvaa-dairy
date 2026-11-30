@@ -12,7 +12,7 @@ ChartJS.register(LineController, LinearScale, LineElement, PointElement, Tooltip
 type Trend = Record<string, { date: string; weightKg: number }[]>;
 
 /** Categorical slots in fixed order: an animal keeps her colour whatever the range shows. */
-const SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+export const SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
 const OTHER = "#c3c2b7";
 const INK = "#0b0b0b";
 const INK_2 = "#52514e";
@@ -62,9 +62,11 @@ const endLabels = {
   },
 };
 
-/** Every animal in the group as one line each, over a chosen range (last 3 months to start). */
-export default function HerdWeightTrend({ animals, onPick }: {
+/** Each animal as one line, over a chosen range (last 3 months to start). */
+export default function HerdWeightTrend({ animals, colours, onPick }: {
   animals: Row[];
+  /** herdId -> colour, kept by the caller so an animal keeps hers while the selection changes. */
+  colours?: Record<number, string>;
   /** A tap on a line or name opens that animal's own history. */
   onPick: (herdId: number) => void;
 }) {
@@ -86,7 +88,7 @@ export default function HerdWeightTrend({ animals, onPick }: {
   const to = toDay(iso(today));
 
   // Colour by the animal's place in the whole group, so a range change never repaints her.
-  const colourOf = new Map(animals.map((a, i) => [a.herdId, SERIES[i] ?? OTHER]));
+  const colourOf = new Map(animals.map((a, i) => [a.herdId, colours?.[a.herdId] ?? SERIES[i] ?? OTHER]));
   const lines = animals
     .map(a => ({ a, pts: (trend?.[a.herdId] ?? []).map(p => ({ x: toDay(p.date), y: p.weightKg })).filter(p => from == null || p.x >= from) }))
     .filter(l => l.pts.length > 0);

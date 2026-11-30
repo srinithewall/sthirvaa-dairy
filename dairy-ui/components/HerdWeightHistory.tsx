@@ -239,15 +239,16 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
         min: range?.min,
         max: range?.max,
         grid: { display: false },
-        // One tick per month (every few months on a long history), labelled "Mar 26".
+        // One tick per month (every few months on a long history), labelled "Mar 26", on the 15th:
+        // the same spot as that month's milk bar, so each label sits under its own bar.
         afterBuildTicks: (scale: any) => {
           const start = fromDay(scale.min), end = fromDay(scale.max);
           const months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
           const step = Math.max(1, Math.ceil(months / 10));
           const ticks = [];
-          let y = start.getUTCFullYear(), m = start.getUTCMonth() + 1;
-          for (; Date.UTC(y, m, 1) / DAY_MS <= scale.max; m += step) {
-            const v = Date.UTC(y, m, 1) / DAY_MS;
+          let y = start.getUTCFullYear(), m = start.getUTCMonth();
+          for (; Date.UTC(y, m, 15) / DAY_MS <= scale.max; m += step) {
+            const v = Date.UTC(y, m, 15) / DAY_MS;
             if (v >= scale.min) ticks.push({ value: v });
           }
           scale.ticks = ticks;

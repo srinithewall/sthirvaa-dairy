@@ -6,7 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import AppLayout from "@/components/AppLayout";
 import HerdWeightOverview, { nameOf, type Row } from "@/components/HerdWeightOverview";
 import HerdWeightHistory from "@/components/HerdWeightHistory";
-import HerdWeightTrend from "@/components/HerdWeightTrend";
+import HerdWeightTrend, { isYoung } from "@/components/HerdWeightTrend";
+
+type Group = "cows" | "young";
 
 function ReportsPage() {
   const router = useRouter();
@@ -22,6 +24,11 @@ function ReportsPage() {
     const id = Number(searchParams.get("herd"));
     return Number.isFinite(id) && id > 0 ? id : null;
   });
+  // "All cows" / "All heifers & calves": every animal of the group as a line in the history card.
+  const [group, setGroup] = useState<Group | null>(() => {
+    const g = searchParams.get("group");
+    return g === "cows" || g === "young" ? g : null;
+  });
   const historyRef = useRef<HTMLDivElement>(null);
 
   const onRows = (rows: Row[]) => {
@@ -35,11 +42,21 @@ function ReportsPage() {
 
   const pick = (herdId: number, scroll: boolean) => {
     setSelected(herdId);
+    setGroup(null);
     const params = new URLSearchParams(searchParams.toString());
     params.set("herd", String(herdId));
+    params.delete("group");
     router.replace(`/reports?${params.toString()}`, { scroll: false });
     if (scroll) historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  const pickGroup = (g: Group) => {
+    setGroup(g);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("group", g);
+    router.replace(`/reports?${params.toString()}`, { scroll: false });
+  };
+  const groupAnimals = group == null ? [] : animals.filter(a => (group === "young") === isYoung(a));
 
   return (
     <AppLayout>
@@ -53,18 +70,22 @@ function ReportsPage() {
 
         <HerdWeightOverview selectedId={selected} onSelect={id => pick(id, true)} onRows={onRows} />
 
-        <HerdWeightTrend animals={animals} selectedId={selected} onSelect={id => pick(id, false)} />
-
         <div ref={historyRef} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 scroll-mt-4">
           <div className="flex justify-between items-start gap-3 flex-wrap">
             <div>
               <h2 className="font-bold text-slate-700">Weight History &amp; Milk</h2>
             </div>
             <select
-              value={selected ?? ""}
-              onChange={(e) => pick(Number(e.target.value), false)}
+              value={group ? `group:${group}` : selected ?? ""}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v.startsWith("group:")) pickGroup(v.slice(6) as Group);
+                else pick(Number(v), false);
+              }}
               className="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-slate-50"
             >
+              <option value="group:cows">All cows</option>
+              <option value="group:young">All heifers &amp; calves (under 12 months)</option>
               {animals.map((a) => (
                 <option key={a.herdId} value={a.herdId}>
                   {nameOf(a)}{a.animalName && a.tagNumber && a.tagNumber !== a.animalName ? ` (${a.tagNumber})` : ""}{a.currentWeightKg == null ? " - not weighed" : ""}
@@ -73,7 +94,9 @@ function ReportsPage() {
             </select>
           </div>
 
-          {selected != null ? (
+          {group != null ? (
+            <HerdWeightTrend animals={groupAnimals} onPick={id => pick(id, false)} />
+          ) : selected != null ? (
             <HerdWeightHistory herdId={selected} />
           ) : (
             <div className="h-40 flex items-center justify-center text-slate-400">No animals to show.</div>

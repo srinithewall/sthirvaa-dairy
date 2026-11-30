@@ -93,8 +93,8 @@ const bcsLabels = {
       const bcs = points[i]?.reading?.bcs;
       if (bcs == null) return;
       const text = `BCS ${bcs}`;
-      ctx.strokeText(text, el.x, el.y + 17);
-      ctx.fillText(text, el.x, el.y + 17);
+      ctx.strokeText(text, el.x, el.y + 14);
+      ctx.fillText(text, el.x, el.y + 14);
     });
     ctx.restore();
   },
@@ -140,7 +140,7 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   // Cow faces for the weighings; plain dots until the pictures have loaded.
-  const faces = useCowFacePoints(26);
+  const faces = useCowFacePoints(20);
 
   useEffect(() => {
     let live = true;
@@ -218,8 +218,8 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
         pointBackgroundColor: WEIGHT,
         pointBorderColor: "#ffffff",
         pointBorderWidth: 2,
-        pointRadius: faces ? 15 : 5,
-        pointHoverRadius: faces ? 15 : 7,
+        pointRadius: faces ? 12 : 5,
+        pointHoverRadius: faces ? 12 : 7,
         order: 1,
       },
       {

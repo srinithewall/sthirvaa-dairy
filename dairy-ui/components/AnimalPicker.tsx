@@ -28,8 +28,9 @@ export default function AnimalPicker({ animals, chosen, onChange, groups }: {
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
 
+  const one = chosen.length === 1 ? animals.find(a => a.herdId === chosen[0]) : undefined;
   const label = chosen.length === 0 ? "Pick animals"
-    : chosen.length === 1 ? nameOf(animals.find(a => a.herdId === chosen[0]) ?? ({} as Row)) || "1 animal"
+    : chosen.length === 1 ? (one ? nameOf(one) : animals.length === 0 ? "Loading…" : "1 animal")
     : groups.find(g => g.ids.length === chosen.length && g.ids.every(id => chosen.includes(id)))?.label
       ?? `${chosen.length} animals`;
 

@@ -60,6 +60,52 @@ const MILK = "#d6d3cc";
 const METHOD: Record<string, string> = { SCALE: "Scale", HEART_GIRTH_TAPE: "Tape" };
 const DAY_MS = 86_400_000;
 
+/**
+ * How she is doing against that day's healthy minimum, as a face on the chart: excited at or
+ * above it, then half happy, dull, sick and death bed as the shortfall grows.
+ */
+export const MOODS = [
+  { key: "excited", emoji: "🤩", label: "Excited", range: "at or above healthy minimum", maxShortPct: 0 },
+  { key: "halfHappy", emoji: "🙂", label: "Half happy", range: "up to 5% short", maxShortPct: 5 },
+  { key: "dull", emoji: "😐", label: "Dull", range: "5–10% short", maxShortPct: 10 },
+  { key: "sick", emoji: "🤒", label: "Sick", range: "10–20% short", maxShortPct: 20 },
+  { key: "deathBed", emoji: "🛌", label: "Death bed", range: "over 20% short", maxShortPct: Infinity },
+] as const;
+export type Mood = typeof MOODS[number];
+
+/** Her mood for a weighing; null when there is no healthy minimum to compare with. */
+export const moodOf = (weightKg: number, targetKg: number | null): Mood | null => {
+  if (targetKg == null || targetKg <= 0) return null;
+  const shortPct = ((targetKg - weightKg) / targetKg) * 100;
+  return MOODS.find(m => shortPct <= m.maxShortPct) ?? MOODS[MOODS.length - 1];
+};
+
+/** The emoji drawn onto a small canvas, so the chart can use it as a point. */
+const faceCache = new Map<string, HTMLCanvasElement>();
+const facePoint = (emoji: string, size = 26) => {
+  const key = `${emoji}:${size}`;
+  let c = faceCache.get(key);
+  if (!c) {
+    c = document.createElement("canvas");
+    const dpr = window.devicePixelRatio || 1;
+    c.width = c.height = size * dpr;
+    c.style.width = c.style.height = `${size}px`;
+    const ctx = c.getContext("2d")!;
+    ctx.scale(dpr, dpr);
+    // White disc behind the face so it reads over the line and the milk bars.
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = `${size - 6}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(emoji, size / 2, size / 2 + 1);
+    faceCache.set(key, c);
+  }
+  return c;
+};
+
 /** Dates as day numbers so readings sit at their real spacing on the x axis. */
 const toDay = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS);
 const fromDay = (d: number) => new Date(d * DAY_MS);
@@ -90,8 +136,8 @@ const bcsLabels = {
       const bcs = points[i]?.reading?.bcs;
       if (bcs == null) return;
       const text = `BCS ${bcs}`;
-      ctx.strokeText(text, el.x, el.y + 8);
-      ctx.fillText(text, el.x, el.y + 8);
+      ctx.strokeText(text, el.x, el.y + 16);
+      ctx.fillText(text, el.x, el.y + 16);
     });
     ctx.restore();
   },
@@ -152,9 +198,13 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
         pointBackgroundColor: readings.map(r => ((r.gapKg ?? 0) > 0 ? SHORT : WEIGHT)),
         pointBorderColor: "#ffffff",
         pointBorderWidth: 2,
-        pointStyle: readings.map(r => (r.method === "SCALE" ? "rect" : "circle")),
-        pointRadius: 6,
-        pointHoverRadius: 8,
+        // Her mood that day as a face; a plain point when there is no healthy minimum to judge by.
+        pointStyle: readings.map(r => {
+          const mood = moodOf(r.weightKg, r.targetKg);
+          return mood && typeof document !== "undefined" ? facePoint(mood.emoji) : r.method === "SCALE" ? "rect" : "circle";
+        }),
+        pointRadius: 13,
+        pointHoverRadius: 15,
         yAxisID: "y",
         order: 1,
       },
@@ -226,6 +276,8 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
               lines.push(`${signed(r.changeKg, "kg")} in ${r.days} day${r.days === 1 ? "" : "s"}${r.gainGPerDay != null ? ` · ${signed(r.gainGPerDay, "g/day")}` : ""}`);
             }
             if (r.gapKg != null) lines.push(r.gapKg > 0 ? `${kg(r.gapKg)} short of healthy minimum` : `At or above healthy minimum`);
+            const mood = moodOf(r.weightKg, r.targetKg);
+            if (mood) lines.push(`${mood.emoji} ${mood.label}`);
             if (r.bcs != null) lines.push(`BCS ${r.bcs}${r.bcsDate && r.bcsDate !== r.date ? ` (scored ${fmtDay(r.bcsDate)})` : ""}`);
             if (r.daysPregnant != null) lines.push(`${r.daysPregnant} days pregnant`);
             return lines;
@@ -312,6 +364,17 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
       {range && (
         <div className="h-80">
           <Bar data={chartData as any} options={options} plugins={[bcsLabels]} />
+        </div>
+      )}
+      {range && readings.some(r => moodOf(r.weightKg, r.targetKg)) && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-slate-600">
+          {MOODS.map(m => (
+            <span key={m.key} className="flex items-center gap-1" title={m.range}>
+              <span className="text-[15px] leading-none">{m.emoji}</span>
+              <span className="font-semibold text-slate-700">{m.label}</span>
+              <span className="text-slate-400">{m.range}</span>
+            </span>
+          ))}
         </div>
       )}
 

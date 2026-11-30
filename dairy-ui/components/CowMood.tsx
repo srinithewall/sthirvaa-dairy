@@ -110,20 +110,29 @@ export function useCowFacePoints(size = 30): Record<MoodKey, HTMLCanvasElement> 
     Promise.all(MOODS.map(m => new Promise<[MoodKey, HTMLCanvasElement]>(resolve => {
       const img = new Image();
       img.onload = () => {
+        // White disc with a soft drop shadow and a fine ring in the mood's colour.
+        const pad = 4, full = size + pad * 2, mid = full / 2, r = size / 2 - 1;
         const c = document.createElement("canvas");
-        c.width = c.height = size * dpr;
-        c.style.width = c.style.height = `${size}px`;
+        c.width = c.height = full * dpr;
+        c.style.width = c.style.height = `${full}px`;
         const ctx = c.getContext("2d")!;
         ctx.scale(dpr, dpr);
-        ctx.fillStyle = m.disc;
+        ctx.save();
+        ctx.shadowColor = "rgba(15,23,42,0.18)";
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 1.5;
+        ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+        ctx.arc(mid, mid, r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = m.ring;
+        ctx.beginPath();
+        ctx.arc(mid, mid, r, 0, Math.PI * 2);
         ctx.stroke();
-        const inner = size * 0.86;
-        ctx.drawImage(img, (size - inner) / 2, (size - inner) / 2, inner, inner);
+        const inner = size * 0.84;
+        ctx.drawImage(img, mid - inner / 2, mid - inner / 2, inner, inner);
         resolve([m.key, c]);
       };
       img.src = svgUrl(m);

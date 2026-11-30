@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Bar } from "react-chartjs-2";
+import { Bar, Line } from "react-chartjs-2";
 import {
   Chart as ChartJS,
   BarController,
@@ -11,12 +11,12 @@ import {
   LineElement,
   PointElement,
   Tooltip,
-  Legend,
+  Filler,
 } from "chart.js";
 import api from "@/lib/api";
 import { CowFace, MOODS, moodOf, useCowFacePoints } from "@/components/CowMood";
 
-ChartJS.register(BarController, LineController, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend);
+ChartJS.register(BarController, LineController, LinearScale, BarElement, LineElement, PointElement, Tooltip, Filler);
 
 /** GET /reports/herd-weights/{id}/history (HerdWeightHistory). */
 type Reading = {
@@ -50,13 +50,15 @@ type History = {
   milk: MilkMonth[];
 };
 
-// Same palette as the herd overview above it, plus a quiet neutral for milk so the weight reads first.
+// Same blue as the herd overview above it; milk sits in its own quiet strip so the weight reads first.
 const WEIGHT = "#2a78d6";
-const SHORT = "#e34948";
 const INK = "#0b0b0b";
 const INK_2 = "#52514e";
-const GRID = "#ececea";
-const MILK = "#d6d3cc";
+const MUTED = "#898781";
+const GRID = "#efeeea";
+const MILK = "#c9d7e6";
+/** Both charts reserve the same left gutter, so their x axes line up month for month. */
+const GUTTER = 56;
 
 const METHOD: Record<string, string> = { SCALE: "Scale", HEART_GIRTH_TAPE: "Tape" };
 const DAY_MS = 86_400_000;
@@ -80,8 +82,8 @@ const bcsLabels = {
     const points = chart.data.datasets[index].data as any[];
     const { ctx } = chart;
     ctx.save();
-    ctx.font = "600 10px sans-serif";
-    ctx.fillStyle = INK_2;
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.fillStyle = MUTED;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.lineWidth = 3;
@@ -91,11 +93,46 @@ const bcsLabels = {
       const bcs = points[i]?.reading?.bcs;
       if (bcs == null) return;
       const text = `BCS ${bcs}`;
-      ctx.strokeText(text, el.x, el.y + 18);
-      ctx.fillText(text, el.x, el.y + 18);
+      ctx.strokeText(text, el.x, el.y + 17);
+      ctx.fillText(text, el.x, el.y + 17);
     });
     ctx.restore();
   },
+};
+
+/** Names the healthy-minimum line at its right end, so it needs no legend entry. */
+const minLabel = {
+  id: "minLabel",
+  afterDatasetsDraw(chart: any) {
+    const i = chart.data.datasets.findIndex((d: any) => d.label === "Minimum healthy weight");
+    if (i < 0) return;
+    const pts = chart.getDatasetMeta(i).data;
+    const last = pts[pts.length - 1];
+    const value = chart.data.datasets[i].data[pts.length - 1]?.y;
+    if (!last || value == null) return;
+    const { ctx, chartArea } = chart;
+    ctx.save();
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = INK_2;
+    ctx.fillText(`Healthy min ${kg(value)}`, chartArea.right, last.y - 4);
+    ctx.restore();
+  },
+};
+
+/** Months on the 15th: the same spot as each month's milk bar. */
+const monthTicks = (scale: any) => {
+  const start = fromDay(scale.min), end = fromDay(scale.max);
+  const months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
+  const step = Math.max(1, Math.ceil(months / 10));
+  const ticks = [];
+  let y = start.getUTCFullYear(), m = start.getUTCMonth();
+  for (; Date.UTC(y, m, 15) / DAY_MS <= scale.max; m += step) {
+    const v = Date.UTC(y, m, 15) / DAY_MS;
+    if (v >= scale.min) ticks.push({ value: v });
+  }
+  scale.ticks = ticks;
 };
 
 export default function HerdWeightHistory({ herdId }: { herdId: number }) {
@@ -103,7 +140,7 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   // Cow faces for the weighings; plain dots until the pictures have loaded.
-  const faces = useCowFacePoints(30);
+  const faces = useCowFacePoints(26);
 
   useEffect(() => {
     let live = true;
@@ -141,101 +178,100 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
     return { min: min - pad, max: max + pad };
   }, [readings, milk]);
 
-  const chartData = {
+  const tooltip = {
+    backgroundColor: "#ffffff",
+    titleColor: INK,
+    bodyColor: INK_2,
+    borderColor: "#e4e2dc",
+    borderWidth: 1,
+    padding: 10,
+    cornerRadius: 10,
+    displayColors: false,
+    titleFont: { size: 12, weight: 700 },
+    bodyFont: { size: 12 },
+  };
+
+  const weightData = {
     datasets: [
       {
-        type: "line" as const,
         label: "Weight",
         data: readings.map(r => ({ x: toDay(r.date), y: r.weightKg, reading: r })),
         borderColor: WEIGHT,
-        backgroundColor: WEIGHT,
         borderWidth: 2.5,
-        tension: 0,
-        // Red where she was still short of that day's healthy weight; a square for a scale reading.
-        pointBackgroundColor: readings.map(r => ((r.gapKg ?? 0) > 0 ? SHORT : WEIGHT)),
-        pointBorderColor: "#ffffff",
-        pointBorderWidth: 2,
-        // Her mood that day as a face; a plain point when there is no healthy minimum to judge by.
+        tension: 0.35,
+        cubicInterpolationMode: "monotone" as const,
+        // Soft blue wash under the line, fading to nothing at the bottom.
+        fill: "start",
+        backgroundColor: (ctx: any) => {
+          const area = ctx.chart.chartArea;
+          if (!area) return "rgba(42,120,214,0.08)";
+          const g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+          g.addColorStop(0, "rgba(42,120,214,0.20)");
+          g.addColorStop(1, "rgba(42,120,214,0)");
+          return g;
+        },
+        // Her mood that day as a cow face; a plain point when there is no healthy minimum to judge by.
         pointStyle: readings.map(r => {
           const mood = moodOf(r.weightKg, r.targetKg);
-          return mood && faces ? faces[mood.key] : r.method === "SCALE" ? "rect" : "circle";
+          return mood && faces ? faces[mood.key] : "circle";
         }),
-        pointRadius: faces ? 15 : 6,
-        pointHoverRadius: faces ? 17 : 8,
-        yAxisID: "y",
+        pointBackgroundColor: WEIGHT,
+        pointBorderColor: "#ffffff",
+        pointBorderWidth: 2,
+        pointRadius: faces ? 15 : 5,
+        pointHoverRadius: faces ? 15 : 7,
         order: 1,
       },
       {
-        type: "line" as const,
         label: "Minimum healthy weight",
         data: readings.filter(r => r.targetKg != null).map(r => ({ x: toDay(r.date), y: r.targetKg, reading: r })),
-        borderColor: INK,
-        backgroundColor: INK,
-        borderWidth: 1.5,
-        borderDash: [6, 4],
+        borderColor: "rgba(11,11,11,0.55)",
+        borderWidth: 1.25,
+        borderDash: [5, 5],
         tension: 0,
         pointRadius: 0,
-        pointHoverRadius: 3,
-        pointStyle: "line" as const,
-        yAxisID: "y",
+        pointHoverRadius: 0,
+        fill: false,
         order: 2,
-      },
-      {
-        type: "bar" as const,
-        label: "Milk (L/day, monthly avg)",
-        data: milk.map(m => ({ x: toDay(m.month) + 14, y: m.avgPerDay, month: m })),
-        backgroundColor: MILK,
-        borderRadius: 3,
-        maxBarThickness: 28,
-        yAxisID: "y1",
-        order: 3,
       },
     ],
   };
 
-  const options: any = {
+  const xScale = (showLabels: boolean) => ({
+    type: "linear",
+    min: range?.min,
+    max: range?.max,
+    grid: { display: false },
+    border: { display: showLabels, color: "#dcdad3" },
+    afterBuildTicks: monthTicks,
+    ticks: { display: showLabels, color: MUTED, font: { size: 11, weight: 600 }, padding: 6, callback: (v: number) => fmtMonth(fromDay(v)) },
+  });
+  const gutter = (scale: any) => { scale.width = GUTTER; };
+
+  const weightOptions: any = {
     responsive: true,
     maintainAspectRatio: false,
+    layout: { padding: { top: 18, right: 8 } },
     interaction: { mode: "nearest", axis: "x", intersect: false },
     plugins: {
-      legend: {
-        position: "top",
-        align: "start",
-        labels: {
-          color: INK_2,
-          usePointStyle: true,
-          boxWidth: 10,
-          font: { size: 12 },
-          // The weight swatch would take the first point's colour (red when short); keep it the line's blue.
-          generateLabels: (chart: any) =>
-            ChartJS.defaults.plugins.legend.labels.generateLabels(chart).map((l: any) =>
-              l.text === "Weight" ? { ...l, fillStyle: WEIGHT, strokeStyle: WEIGHT, pointStyle: "circle" } : l),
-        },
-      },
+      legend: { display: false },
       tooltip: {
+        ...tooltip,
+        filter: (item: any) => item.dataset.label === "Weight",
         callbacks: {
-          title: (items: any[]) => {
-            const raw = items[0]?.raw;
-            if (raw?.reading) return fmtDay(raw.reading.date);
-            if (raw?.month) return fmtMonth(new Date(raw.month.month + "T00:00:00Z"));
-            return "";
-          },
+          title: (items: any[]) => fmtDay(items[0]?.raw?.reading?.date ?? null),
           label: (item: any) => {
-            const raw = item.raw;
-            if (raw?.month) {
-              const m: MilkMonth = raw.month;
-              return `Milk: ${m.avgPerDay} L/day over ${m.daysMilked} day${m.daysMilked === 1 ? "" : "s"} (${Math.round(m.litres).toLocaleString("en-IN")} L)`;
-            }
-            const r: Reading = raw.reading;
-            if (item.dataset.label === "Minimum healthy weight") return `Healthy minimum that day: ${kg(r.targetKg!)}`;
-            const lines = [`Weight: ${kg(r.weightKg)}${r.method ? ` (${METHOD[r.method] ?? r.method})` : ""}`];
+            const r: Reading = item.raw.reading;
+            const lines = [`${kg(r.weightKg)}${r.method ? ` · ${METHOD[r.method] ?? r.method}` : ""}`];
             if (r.changeKg != null && r.days != null) {
-              lines.push(`${signed(r.changeKg, "kg")} in ${r.days} day${r.days === 1 ? "" : "s"}${r.gainGPerDay != null ? ` · ${signed(r.gainGPerDay, "g/day")}` : ""}`);
+              lines.push(`${signed(r.changeKg, "kg")} in ${r.days} day${r.days === 1 ? "" : "s"}`);
             }
-            if (r.gapKg != null) lines.push(r.gapKg > 0 ? `${kg(r.gapKg)} short of healthy minimum` : `At or above healthy minimum`);
+            if (r.targetKg != null) {
+              lines.push(r.gapKg != null && r.gapKg > 0 ? `${kg(r.gapKg)} short of ${kg(r.targetKg)}` : `Above healthy min ${kg(r.targetKg)}`);
+            }
             const mood = moodOf(r.weightKg, r.targetKg);
             if (mood) lines.push(`Mood: ${mood.label}`);
-            if (r.bcs != null) lines.push(`BCS ${r.bcs}${r.bcsDate && r.bcsDate !== r.date ? ` (scored ${fmtDay(r.bcsDate)})` : ""}`);
+            if (r.bcs != null) lines.push(`BCS ${r.bcs}`);
             if (r.daysPregnant != null) lines.push(`${r.daysPregnant} days pregnant`);
             return lines;
           },
@@ -243,46 +279,74 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
       },
     },
     scales: {
-      x: {
-        type: "linear",
-        min: range?.min,
-        max: range?.max,
-        grid: { display: false },
-        // One tick per month (every few months on a long history), labelled "Mar 26", on the 15th:
-        // the same spot as that month's milk bar, so each label sits under its own bar.
-        afterBuildTicks: (scale: any) => {
-          const start = fromDay(scale.min), end = fromDay(scale.max);
-          const months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
-          const step = Math.max(1, Math.ceil(months / 10));
-          const ticks = [];
-          let y = start.getUTCFullYear(), m = start.getUTCMonth();
-          for (; Date.UTC(y, m, 15) / DAY_MS <= scale.max; m += step) {
-            const v = Date.UTC(y, m, 15) / DAY_MS;
-            if (v >= scale.min) ticks.push({ value: v });
-          }
-          scale.ticks = ticks;
-        },
-        ticks: { color: INK_2, font: { size: 11 }, callback: (v: number) => fmtMonth(fromDay(v)) },
-      },
+      x: xScale(milk.length === 0),
       y: {
-        position: "left",
-        // A bar chart starts its value axes at 0; weight reads better zoomed to its own range.
         beginAtZero: false,
-        grace: "10%",
-        grid: { color: GRID },
+        grace: "12%",
+        afterFit: gutter,
+        grid: { color: GRID, drawTicks: false },
         border: { display: false },
-        title: { display: true, text: "Weight (kg)", color: INK_2 },
-        ticks: { color: INK_2, callback: (v: number) => `${v}` },
+        ticks: { color: MUTED, font: { size: 11 }, padding: 8, maxTicksLimit: 5, callback: (v: number) => `${v} kg` },
       },
-      y1: {
-        position: "right",
-        display: milk.length > 0,
+    },
+  };
+
+  const milkData = {
+    datasets: [{
+      label: "Milk",
+      data: milk.map(m => ({ x: toDay(m.month) + 14, y: m.avgPerDay, month: m })),
+      backgroundColor: MILK,
+      hoverBackgroundColor: "#9fb8d3",
+      borderRadius: 4,
+      borderSkipped: "bottom" as const,
+      maxBarThickness: 22,
+    }],
+  };
+
+  /** Milk per day written above each bar. */
+  const milkLabels = {
+    id: "milkLabels",
+    afterDatasetsDraw(chart: any) {
+      const { ctx } = chart;
+      ctx.save();
+      ctx.font = "600 10px system-ui, sans-serif";
+      ctx.fillStyle = INK_2;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      chart.getDatasetMeta(0).data.forEach((el: any, i: number) => {
+        const v = chart.data.datasets[0].data[i]?.y;
+        if (v != null) ctx.fillText(`${v} L`, el.x, el.y - 3);
+      });
+      ctx.restore();
+    },
+  };
+
+  const milkOptions: any = {
+    responsive: true,
+    maintainAspectRatio: false,
+    layout: { padding: { top: 14, right: 8 } },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        ...tooltip,
+        callbacks: {
+          title: (items: any[]) => fmtMonth(new Date(items[0].raw.month.month + "T00:00:00Z")),
+          label: (item: any) => {
+            const m: MilkMonth = item.raw.month;
+            return `${m.avgPerDay} L/day · ${Math.round(m.litres).toLocaleString("en-IN")} L over ${m.daysMilked} day${m.daysMilked === 1 ? "" : "s"}`;
+          },
+        },
+      },
+    },
+    scales: {
+      x: xScale(true),
+      y: {
         beginAtZero: true,
-        grace: "40%",
-        grid: { drawOnChartArea: false },
+        afterFit: gutter,
+        grid: { display: false },
         border: { display: false },
-        title: { display: true, text: "Milk (L/day)", color: INK_2 },
-        ticks: { color: INK_2 },
+        ticks: { display: false },
+        grace: "25%",
       },
     },
   };
@@ -319,19 +383,41 @@ export default function HerdWeightHistory({ herdId }: { herdId: number }) {
       )}
 
       {range && (
-        <div className="h-80">
-          <Bar data={chartData as any} options={options} plugins={[bcsLabels]} />
-        </div>
-      )}
-      {range && readings.some(r => moodOf(r.weightKg, r.targetKg)) && (
-        <div className="flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-slate-600">
-          {MOODS.map(m => (
-            <span key={m.key} className="flex items-center gap-1.5" title={m.range}>
-              <CowFace mood={m} size={26} />
-              <span className="font-semibold text-slate-700">{m.label}</span>
-              <span className="text-slate-400">{m.range}</span>
+        <div className="rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50/60 p-4 space-y-3">
+          {/* Legend: line, minimum, and the cow-face key in one quiet row. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-600">
+            <span className="flex items-center gap-1.5 font-semibold text-slate-700">
+              <span className="w-4 h-[3px] rounded-full" style={{ background: WEIGHT }} /> Weight
             </span>
-          ))}
+            <span className="flex items-center gap-1.5 font-semibold text-slate-700">
+              <span className="w-4 border-t-[1.5px] border-dashed border-slate-600" /> Healthy minimum
+            </span>
+            {readings.some(r => moodOf(r.weightKg, r.targetKg)) && (
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:ml-auto">
+                {MOODS.map(m => (
+                  <span key={m.key} className="flex items-center gap-1" title={m.range}>
+                    <CowFace mood={m} size={22} />
+                    <span className="text-slate-600">{m.label}</span>
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+
+          <div className="h-64">
+            <Line data={weightData as any} options={weightOptions} plugins={[minLabel, bcsLabels]} />
+          </div>
+
+          {milk.length > 0 && (
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400" style={{ paddingLeft: GUTTER }}>
+                Milk · L/day, monthly average
+              </div>
+              <div className="h-24">
+                <Bar data={milkData as any} options={milkOptions} plugins={[milkLabels]} />
+              </div>
+            </div>
+          )}
         </div>
       )}
 

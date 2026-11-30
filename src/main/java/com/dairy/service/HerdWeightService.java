@@ -20,6 +20,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -46,6 +50,22 @@ public class HerdWeightService {
 
     public List<HerdWeightRecord> getWeightHistory(Long herdId) {
         return weightRepo.findByHerdIdOrderByRecordDateDesc(herdId);
+    }
+
+    /** Every dated weight of these animals, oldest first per animal, from one query. */
+    public Map<Long, List<Map<String, Object>>> getTrend(Collection<Long> herdIds) {
+        Map<Long, List<Map<String, Object>>> out = new LinkedHashMap<>();
+        if (herdIds == null || herdIds.isEmpty()) return out;
+        weightRepo.findByHerdIdIn(herdIds).stream()
+                .filter(r -> r.getRecordDate() != null && r.getWeightKg() != null && r.getWeightKg() > 0)
+                .sorted(Comparator.comparing(HerdWeightRecord::getRecordDate))
+                .forEach(r -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("date", r.getRecordDate());
+                    p.put("weightKg", r.getWeightKg());
+                    out.computeIfAbsent(r.getHerdId(), k -> new ArrayList<>()).add(p);
+                });
+        return out;
     }
 
     public HerdWeightRecord addWeightRecord(HerdWeightRecord record) {

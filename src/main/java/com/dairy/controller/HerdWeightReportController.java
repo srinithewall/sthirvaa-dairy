@@ -33,6 +33,13 @@ public class HerdWeightReportController {
     @Autowired
     private HerdWeightHistoryService historyService;
 
+    /** Every reading of these animals, oldest first, as {herdId: [{date, weightKg}]} - one line each on the trend chart. */
+    @GetMapping("/trend")
+    public java.util.Map<Long, List<java.util.Map<String, Object>>> getTrend(
+            @org.springframework.web.bind.annotation.RequestParam List<Long> ids) {
+        return weightService.getTrend(ids);
+    }
+
     /** One animal's readings oldest first, each with the healthy weight for that day, and its milk by month. */
     @GetMapping("/{herdId}/history")
     public ResponseEntity<HerdWeightHistory> getHistory(@PathVariable Long herdId) {

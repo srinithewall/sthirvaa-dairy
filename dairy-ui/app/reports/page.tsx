@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import AppLayout from "@/components/AppLayout";
 import HerdWeightOverview, { nameOf, type Row } from "@/components/HerdWeightOverview";
 import HerdWeightHistory from "@/components/HerdWeightHistory";
+import HerdWeightTrend from "@/components/HerdWeightTrend";
 
 function ReportsPage() {
   const router = useRouter();
@@ -51,6 +52,8 @@ function ReportsPage() {
         </div>
 
         <HerdWeightOverview selectedId={selected} onSelect={id => pick(id, true)} onRows={onRows} />
+
+        <HerdWeightTrend animals={animals} selectedId={selected} onSelect={id => pick(id, false)} />
 
         <div ref={historyRef} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 scroll-mt-4">
           <div className="flex justify-between items-start gap-3 flex-wrap">

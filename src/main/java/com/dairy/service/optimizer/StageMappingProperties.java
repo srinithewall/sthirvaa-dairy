@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 public class StageMappingProperties {
     // Ordered ascending to match FeedDataSeeder's stage array (Fresh -> Early -> Peak -> Mid -> Late).
     private int freshCowMaxDim = 15;
-    private int earlyLactationMaxDim = 100;
-    private int peakLactationMaxDim = 150;
+    private int earlyLactationMaxDim = 33;
+    private int peakLactationMaxDim = 100;
     private int midLactationMaxDim = 200;
     private int calf3MonthMaxAgeDays = 120;
     private int calf6MonthMaxAgeDays = 210;

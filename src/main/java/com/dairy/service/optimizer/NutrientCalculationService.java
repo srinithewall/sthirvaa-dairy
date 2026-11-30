@@ -79,7 +79,14 @@ public class NutrientCalculationService {
         for (Map.Entry<String, Double> entry : targets.entrySet()) {
             Double required = entry.getValue();
             Double current = totals.getOrDefault(entry.getKey(), 0.0);
-            result.put(entry.getKey(), new NutrientStatusDTO(current, required, classify(current, required)));
+            String status = classify(current, required);
+            // Calcium: up to ~1% of dry matter is safe for a cow (NRC 2001), well beyond 1.2x a
+            // 0.6-0.7% target. Flag excess only past that (10 g per kg DM), or 1.2x if higher.
+            if ("Calcium".equals(entry.getKey()) && "EXCESS".equals(status)) {
+                double dmKg = totals.getOrDefault("DryMatter", 0.0);
+                if (current <= Math.max(required * 1.2, dmKg * 10.0)) status = "ADEQUATE";
+            }
+            result.put(entry.getKey(), new NutrientStatusDTO(current, required, status));
         }
         return result;
     }

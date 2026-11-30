@@ -15,6 +15,7 @@ import PoultryWorkspace from '@/components/PoultryWorkspace';
 import BatchIcon from '@/components/BatchIcon';
 import { BATCH_TYPES, batchType, isPoultryType, liveBirds } from '@/lib/poultry';
 import { DIM_STAGES, DIM_GRADIENT, dimStage } from '@/lib/dimStages';
+import { byAgeDesc, dimOf, herdCardOrder, isYoungStock as isYoungStockOf } from '@/lib/herdOrder';
 import { useNotification } from '@/components/NotificationContext';
 import { BcsBadge, BcsPickerModal, bcsTodayIso } from '@/components/BcsPicker';
 import { HealthHeart, healthInfo } from '@/components/HealthHeart';
@@ -532,44 +533,17 @@ export default function HerdsPage() {
     activeHerds.filter(h => h.animalType === type)
       .reduce((t, h) => t + (h.birdCount == null ? 1 : liveBirds(h.birdCount, allGlobalEvents, h.id)), 0);
 
-  // Oldest first (no birth date last)
-  const byAgeDesc = (a: Herd, b: Herd) =>
-    (a.birthDate || '9999').localeCompare(b.birthDate || '9999');
-  // Days since latest calving; lowest DIM first (unknown last)
-  const dimOf = (h: Herd) => {
-    const last = allGlobalEvents
-      .filter(e => e.herdId === h.id && e.eventType === 'CALF_DELIVERED')
-      .reduce((m, e) => (e.eventDate > m ? e.eventDate : m), '');
-    return last ? Date.now() - new Date(last).getTime() : Infinity;
-  };
-  const byDimAsc = (a: Herd, b: Herd) => dimOf(a) - dimOf(b);
+  // Lowest DIM first (unknown last)
+  const byDimAsc = (a: Herd, b: Herd) => dimOf(a, allGlobalEvents) - dimOf(b, allGlobalEvents);
 
   // Calf/Heifer row: young stock until first AI or 15 months of age, then Remaining Cows
-  const isYoungStock = (h: Herd) => {
-    if (h.animalStatus !== 'CALF' && h.animalStatus !== 'HEIFER') return false;
-    if (allGlobalEvents.some(e => e.herdId === h.id && e.eventType === 'SEMEN_GIVEN')) return false;
-    if (h.birthDate) {
-      const b = new Date(h.birthDate), t = new Date();
-      if ((t.getFullYear() - b.getFullYear()) * 12 + (t.getMonth() - b.getMonth()) >= 15) return false;
-    }
-    return true;
-  };
+  const isYoungStock = (h: Herd) => isYoungStockOf(h, allGlobalEvents);
 
   let activeHerds = herds.filter(h => h.status !== 'DISPOSED');
 
-  // Default order = the cards: milking cows by DIM, then other cows, then calves/heifers oldest
-  // first, then buffalo and the rest. A column sort in the table overrides it.
-  const cardGroup = (h: Herd) =>
-    h.animalType !== 'COW' ? (h.animalType === 'BUFFALO' ? 3 : 4)
-      : h.animalStatus === 'LACTATING' ? 0 : isYoungStock(h) ? 2 : 1;
-  const byCardOrder = (a: Herd, b: Herd) => {
-    const g = cardGroup(a) - cardGroup(b);
-    if (g !== 0) return g;
-    if (cardGroup(a) === 0) return byDimAsc(a, b);
-    if (cardGroup(a) === 2) return byAgeDesc(a, b);
-    return 0;
-  };
-  if (!sortColumn) activeHerds.sort(byCardOrder);
+  // Default order = the cards (shared with other animal pickers via lib/herdOrder).
+  // A column sort in the table overrides it.
+  if (!sortColumn) activeHerds.sort(herdCardOrder(allGlobalEvents));
 
   // Sorting Logic
   if (sortColumn) {

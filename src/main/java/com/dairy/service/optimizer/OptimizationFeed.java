@@ -8,6 +8,7 @@ public class OptimizationFeed {
     private String feedName;
     private String category;
     private boolean concentrate;
+    private boolean mineral;
     private double minQtyKg;
     private double maxQtyKg;
     private Double costPerKgAsFed;
@@ -21,6 +22,9 @@ public class OptimizationFeed {
 
     public String getCategory() { return category; }
     public void setCategory(String category) { this.category = category; }
+
+    public boolean isMineral() { return mineral; }
+    public void setMineral(boolean mineral) { this.mineral = mineral; }
 
     public boolean isConcentrate() { return concentrate; }
     public void setConcentrate(boolean concentrate) { this.concentrate = concentrate; }

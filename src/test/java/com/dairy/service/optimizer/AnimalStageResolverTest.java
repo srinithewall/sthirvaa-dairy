@@ -15,7 +15,7 @@ class AnimalStageResolverTest {
     @BeforeEach
     void setUp() {
         resolver = new AnimalStageResolver();
-        StageMappingProperties props = new StageMappingProperties(); // defaults: fresh<=15, early<=100, peak<=150, mid<=200
+        StageMappingProperties props = new StageMappingProperties(); // defaults: fresh<=15, early<=33, peak<=100, mid<=200
         setField(resolver, props);
     }
 
@@ -44,17 +44,17 @@ class AnimalStageResolverTest {
 
     @Test
     void lactating_earlyLactation() {
-        assertThat(resolver.resolveStage(herd("LACTATING", 50, null))).isEqualTo("Early Lactation");
+        assertThat(resolver.resolveStage(herd("LACTATING", 25, null))).isEqualTo("Early Lactation");
     }
 
     @Test
     void lactating_peakLactation() {
-        assertThat(resolver.resolveStage(herd("LACTATING", 120, null))).isEqualTo("Peak Lactation");
+        assertThat(resolver.resolveStage(herd("LACTATING", 60, null))).isEqualTo("Peak Lactation");
     }
 
     @Test
     void lactating_midLactation() {
-        assertThat(resolver.resolveStage(herd("LACTATING", 180, null))).isEqualTo("Mid Lactation");
+        assertThat(resolver.resolveStage(herd("LACTATING", 150, null))).isEqualTo("Mid Lactation");
     }
 
     @Test

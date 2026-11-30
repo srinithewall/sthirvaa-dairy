@@ -90,6 +90,8 @@ public class RationOptimizer {
         if (request.getConcentrateShareCap() > 0 && request.getConcentrateShareCap() < 1) {
             Expression concentrateCap = model.addExpression("concentrate_cap").upper(0);
             for (OptimizationFeed feed : request.getFeeds()) {
+                // Salt/minerals are neither forage nor concentrate: leave them out of the share rule.
+                if (feed.isMineral()) continue;
                 double dmPerKg = NutrientMath.dmFraction(feed.getNutrition());
                 double coeff = feed.isConcentrate()
                         ? dmPerKg * (1 - request.getConcentrateShareCap())

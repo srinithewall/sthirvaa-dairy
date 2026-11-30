@@ -24,6 +24,8 @@ import java.util.Map;
 @Service
 public class AnimalRequirementResolutionService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AnimalRequirementResolutionService.class);
+
     @Autowired
     private HerdService herdService;
 
@@ -64,8 +66,36 @@ public class AnimalRequirementResolutionService {
         profile.setResolvedStage(stage);
         profile.setStageOverridden(overridden);
         profile.setRequirement(requirement);
-        profile.setTargets(toTargets(requirement));
+        Map<String, Double> targets = toTargets(requirement);
+        Double ca = lactationCalciumG(stage, herd);
+        if (ca != null && (targets.get("Calcium") == null || ca > targets.get("Calcium"))) {
+            targets.put("Calcium", ca);
+        }
+        profile.setTargets(targets);
         return profile;
+    }
+
+    /** Assumed weight when an animal has no girth or weighing on record. */
+    private static final double DEFAULT_COW_WEIGHT_KG = 450;
+
+    /**
+     * Daily dietary calcium (g) for a milking cow from her own weight and 30-day milk average.
+     * Factorial approximation of NRC 2001 at ~45% absorption: about 0.036 g per kg body weight
+     * for maintenance plus 2.7 g per litre of milk. A 450 kg cow giving 15 L needs ~57 g, a
+     * 600 kg cow giving 25 L ~89 g (0.6-0.7% of dry matter). The seeded table gives every
+     * stage a flat 40 g, which under-feeds milking cows; this raises it, never lowers it.
+     * Null for non-lactating stages.
+     */
+    private Double lactationCalciumG(String stage, Herd herd) {
+        if (stage == null || !(stage.contains("Lactation") || stage.equals("Fresh Cow"))) return null;
+        double bw = herd.getCalculatedWeight() != null && herd.getCalculatedWeight() > 0
+                ? herd.getCalculatedWeight() : DEFAULT_COW_WEIGHT_KG;
+        double milk = herd.getAvgMilk30Days() != null && herd.getAvgMilk30Days() > 0 ? herd.getAvgMilk30Days() : 0;
+        double ca = Math.round(0.036 * bw + 2.7 * milk);
+        log.info("Calcium target for animal {} ({}): stage={}, weight={} kg{}, milk30d={} L -> {} g",
+                herd.getId(), herd.getAnimalName(), stage, bw,
+                herd.getCalculatedWeight() == null || herd.getCalculatedWeight() <= 0 ? " (default)" : "", milk, ca);
+        return ca;
     }
 
     /** More non-null qualifying columns = a more specific match. See repository Javadoc for today's limitation. */

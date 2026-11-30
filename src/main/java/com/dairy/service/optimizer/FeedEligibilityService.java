@@ -31,6 +31,9 @@ public class FeedEligibilityService {
     @Autowired
     private ConstraintProperties constraintProperties;
 
+    @Autowired
+    private FeedCostService feedCostService;
+
     /**
      * Active feeds with nutrient data - the candidate pool for a freshly-optimized ration.
      *
@@ -40,10 +43,11 @@ public class FeedEligibilityService {
      */
     public List<OptimizationFeed> loadEligibleFeeds() {
         List<OptimizationFeed> result = new ArrayList<>();
+        FeedCostService.PriceBook prices = feedCostService.priceBook();
         for (FeedNutrition nutrition : feedNutritionRepository.findAllWithFeedMaster()) {
             FeedMaster feed = nutrition.getFeedMaster();
             if (feed == null || !"ACTIVE".equalsIgnoreCase(feed.getStatus())) continue;
-            result.add(toOptimizationFeed(feed, nutrition));
+            result.add(toOptimizationFeed(feed, nutrition, prices));
         }
         return result;
     }
@@ -55,7 +59,7 @@ public class FeedEligibilityService {
                 .orElseThrow(() -> new FeedNotFoundException(feedId));
         FeedNutrition nut = feedNutritionRepository.findByFeedMasterId(feedId)
                 .orElseThrow(() -> new FeedNotFoundException(feedId));
-        return toOptimizationFeed(feed, nut);
+        return toOptimizationFeed(feed, nut, feedCostService.priceBook());
     }
 
     /** Ensures every feed referenced in a baseline ration has a variable in the solver,
@@ -71,15 +75,21 @@ public class FeedEligibilityService {
         return pool;
     }
 
-    private OptimizationFeed toOptimizationFeed(FeedMaster feed, FeedNutrition nutrition) {
+    private OptimizationFeed toOptimizationFeed(FeedMaster feed, FeedNutrition nutrition, FeedCostService.PriceBook prices) {
         OptimizationFeed of = new OptimizationFeed();
         of.setFeedId(feed.getId());
         of.setFeedName(feed.getFeedName());
         of.setCategory(feed.getCategory());
         of.setConcentrate(constraintProperties.isConcentrate(feed.getCategory()));
         of.setMinQtyKg(feed.getMinDailyQtyKg() != null ? feed.getMinDailyQtyKg() : constraintProperties.getDefaultMinQtyKg());
-        of.setMaxQtyKg(feed.getMaxDailyQtyKg() != null ? feed.getMaxDailyQtyKg() : constraintProperties.getDefaultMaxQtyKg());
-        of.setCostPerKgAsFed(feed.getCostPerKgAsFed());
+        boolean mineral = constraintProperties.isMineral(feed.getCategory());
+        of.setMineral(mineral);
+        // Minerals are fed in grams; without a cap the solver uses free, 100%-DM salt as filler.
+        of.setMaxQtyKg(feed.getMaxDailyQtyKg() != null ? feed.getMaxDailyQtyKg()
+                : mineral ? constraintProperties.getDefaultMineralMaxQtyKg()
+                : constraintProperties.getDefaultMaxQtyKg());
+        // Store price, else the feed's own, else a reference price: a feed is never free here.
+        of.setCostPerKgAsFed(prices.costPerKg(feed));
         of.setNutrition(nutrition);
         return of;
     }

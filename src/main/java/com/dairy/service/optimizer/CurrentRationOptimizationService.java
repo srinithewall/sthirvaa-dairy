@@ -62,6 +62,15 @@ public class CurrentRationOptimizationService {
             baseline.merge(line.getFeedId(), line.getQuantityKg(), Double::sum);
         }
 
+        // Salt and minerals supply nothing the model tracks (sodium, trace minerals), so a cost
+        // objective would always drop them. Keep whatever the farmer already feeds.
+        for (OptimizationFeed feed : pool.values()) {
+            Double base = baseline.get(feed.getFeedId());
+            if (feed.isMineral() && base != null && base > 0) {
+                feed.setMinQtyKg(Math.min(base, feed.getMaxQtyKg()));
+            }
+        }
+
         log.info("Current ration optimization for animal {}: resolvedStage={}, currentFeeds={}, candidatePool={}",
                 animalId, profile.getResolvedStage(), currentFeedLines.size(), pool.size());
 

@@ -1,0 +1,838 @@
+{
+ "_about": "Standard feed values. Nutrients: DM % as fed; CP, TDN, Ca, P as % of DM (ICAR / Feedipedia typical values). costPerKg: typical Rs per kg as fed, used only when the Store has no price for the feed.",
+ "feeds": {
+  "Hydroponic Maize": {
+   "dryMatterPct": 15.0,
+   "crudeProteinPct": 13.0,
+   "tdnPct": 70.0,
+   "calciumPct": 0.3,
+   "phosphorusPct": 0.35,
+   "costPerKg": 3.0
+  },
+  "Barley": {
+   "dryMatterPct": 15.0,
+   "crudeProteinPct": 14.0,
+   "tdnPct": 70.0,
+   "calciumPct": 0.2,
+   "phosphorusPct": 0.4,
+   "costPerKg": 3.0
+  },
+  "Wheat": {
+   "dryMatterPct": 15.0,
+   "crudeProteinPct": 14.0,
+   "tdnPct": 68.0,
+   "calciumPct": 0.2,
+   "phosphorusPct": 0.4,
+   "costPerKg": 3.0
+  },
+  "Alfalfa Hydroponic": {
+   "dryMatterPct": 12.0,
+   "crudeProteinPct": 22.0,
+   "tdnPct": 62.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 4.0
+  },
+  "Fenugreek Fodder": {
+   "dryMatterPct": 14.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 62.0,
+   "calciumPct": 1.3,
+   "phosphorusPct": 0.3,
+   "costPerKg": 4.0
+  },
+  "Sesbania": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 24.0,
+   "tdnPct": 62.0,
+   "calciumPct": 1.6,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Moringa": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 24.0,
+   "tdnPct": 65.0,
+   "calciumPct": 2.0,
+   "phosphorusPct": 0.3,
+   "costPerKg": 3.0
+  },
+  "Agathi": {
+   "dryMatterPct": 23.0,
+   "crudeProteinPct": 25.0,
+   "tdnPct": 64.0,
+   "calciumPct": 1.8,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Subabul": {
+   "dryMatterPct": 30.0,
+   "crudeProteinPct": 22.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.6,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Leucaena": {
+   "dryMatterPct": 30.0,
+   "crudeProteinPct": 22.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.6,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Gliricidia": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 22.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Mulberry": {
+   "dryMatterPct": 28.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 66.0,
+   "calciumPct": 2.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 2.0
+  },
+  "Cassava Leaves": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 22.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 2.0
+  },
+  "Jackfruit Leaves": {
+   "dryMatterPct": 35.0,
+   "crudeProteinPct": 12.0,
+   "tdnPct": 55.0,
+   "calciumPct": 2.0,
+   "phosphorusPct": 0.15,
+   "costPerKg": 1.0
+  },
+  "Neem Leaves": {
+   "dryMatterPct": 40.0,
+   "crudeProteinPct": 14.0,
+   "tdnPct": 55.0,
+   "calciumPct": 2.2,
+   "phosphorusPct": 0.2,
+   "costPerKg": 1.0
+  },
+  "Mango Leaves": {
+   "dryMatterPct": 40.0,
+   "crudeProteinPct": 8.0,
+   "tdnPct": 48.0,
+   "calciumPct": 2.0,
+   "phosphorusPct": 0.15,
+   "costPerKg": 1.0
+  },
+  "Bamboo Leaves": {
+   "dryMatterPct": 40.0,
+   "crudeProteinPct": 14.0,
+   "tdnPct": 50.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.15,
+   "costPerKg": 1.0
+  },
+  "Curry Leaves": {
+   "dryMatterPct": 30.0,
+   "crudeProteinPct": 15.0,
+   "tdnPct": 55.0,
+   "calciumPct": 2.5,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Papaya Leaves": {
+   "dryMatterPct": 20.0,
+   "crudeProteinPct": 22.0,
+   "tdnPct": 60.0,
+   "calciumPct": 2.0,
+   "phosphorusPct": 0.3,
+   "costPerKg": 1.0
+  },
+  "Guava Leaves": {
+   "dryMatterPct": 35.0,
+   "crudeProteinPct": 11.0,
+   "tdnPct": 50.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.2,
+   "costPerKg": 1.0
+  },
+  "Drumstick Pods": {
+   "dryMatterPct": 15.0,
+   "crudeProteinPct": 18.0,
+   "tdnPct": 62.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.3,
+   "costPerKg": 4.0
+  },
+  "Sweet Potato Vine": {
+   "dryMatterPct": 15.0,
+   "crudeProteinPct": 16.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 2.0
+  },
+  "Pumpkin Vine": {
+   "dryMatterPct": 12.0,
+   "crudeProteinPct": 16.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.0,
+   "phosphorusPct": 0.3,
+   "costPerKg": 1.0
+  },
+  "Cucumber Vine": {
+   "dryMatterPct": 12.0,
+   "crudeProteinPct": 14.0,
+   "tdnPct": 55.0,
+   "calciumPct": 1.0,
+   "phosphorusPct": 0.3,
+   "costPerKg": 1.0
+  },
+  "Banana Stem": {
+   "dryMatterPct": 6.0,
+   "crudeProteinPct": 4.0,
+   "tdnPct": 55.0,
+   "calciumPct": 0.8,
+   "phosphorusPct": 0.1,
+   "costPerKg": 0.5
+  },
+  "Banana Leaves": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 10.0,
+   "tdnPct": 50.0,
+   "calciumPct": 0.8,
+   "phosphorusPct": 0.2,
+   "costPerKg": 1.0
+  },
+  "Sugarcane Tops": {
+   "dryMatterPct": 28.0,
+   "crudeProteinPct": 6.0,
+   "tdnPct": 52.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.15,
+   "costPerKg": 2.0
+  },
+  "Groundnut Haulms": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 12.0,
+   "tdnPct": 55.0,
+   "calciumPct": 1.4,
+   "phosphorusPct": 0.15,
+   "costPerKg": 10.0
+  },
+  "Soybean Haulms": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 6.0,
+   "tdnPct": 45.0,
+   "calciumPct": 1.0,
+   "phosphorusPct": 0.1,
+   "costPerKg": 6.0
+  },
+  "Pigeon Pea Haulms": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 10.0,
+   "tdnPct": 50.0,
+   "calciumPct": 1.0,
+   "phosphorusPct": 0.15,
+   "costPerKg": 6.0
+  },
+  "Green Gram Haulms": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 11.0,
+   "tdnPct": 52.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.15,
+   "costPerKg": 7.0
+  },
+  "Black Gram Haulms": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 11.0,
+   "tdnPct": 52.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.15,
+   "costPerKg": 7.0
+  },
+  "Cowpea Haulms": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 13.0,
+   "tdnPct": 54.0,
+   "calciumPct": 1.3,
+   "phosphorusPct": 0.2,
+   "costPerKg": 7.0
+  },
+  "Azolla": {
+   "dryMatterPct": 7.0,
+   "crudeProteinPct": 24.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.0,
+   "phosphorusPct": 0.5,
+   "costPerKg": 2.0
+  },
+  "Duckweed": {
+   "dryMatterPct": 6.0,
+   "crudeProteinPct": 25.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.0,
+   "phosphorusPct": 0.6,
+   "costPerKg": 2.0
+  },
+  "Water Spinach": {
+   "dryMatterPct": 10.0,
+   "crudeProteinPct": 22.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.0,
+   "phosphorusPct": 0.3,
+   "costPerKg": 1.0
+  },
+  "Rice Straw": {
+   "dryMatterPct": 90.0,
+   "crudeProteinPct": 4.0,
+   "tdnPct": 42.0,
+   "calciumPct": 0.25,
+   "phosphorusPct": 0.08,
+   "costPerKg": 6.0
+  },
+  "Wheat Straw": {
+   "dryMatterPct": 90.0,
+   "crudeProteinPct": 3.5,
+   "tdnPct": 42.0,
+   "calciumPct": 0.3,
+   "phosphorusPct": 0.07,
+   "costPerKg": 8.0
+  },
+  "Maize Stover": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 5.0,
+   "tdnPct": 50.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.1,
+   "costPerKg": 5.0
+  },
+  "Jowar Stover": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 5.0,
+   "tdnPct": 50.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.1,
+   "costPerKg": 6.0
+  },
+  "Bajra Stover": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 4.5,
+   "tdnPct": 48.0,
+   "calciumPct": 0.35,
+   "phosphorusPct": 0.1,
+   "costPerKg": 5.0
+  },
+  "Mustard Greens": {
+   "dryMatterPct": 12.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 62.0,
+   "calciumPct": 1.5,
+   "phosphorusPct": 0.4,
+   "costPerKg": 2.0
+  },
+  "Radish Tops": {
+   "dryMatterPct": 12.0,
+   "crudeProteinPct": 18.0,
+   "tdnPct": 60.0,
+   "calciumPct": 2.0,
+   "phosphorusPct": 0.35,
+   "costPerKg": 1.0
+  },
+  "Beet Tops": {
+   "dryMatterPct": 12.0,
+   "crudeProteinPct": 16.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 1.0
+  },
+  "Turnip Tops": {
+   "dryMatterPct": 12.0,
+   "crudeProteinPct": 18.0,
+   "tdnPct": 62.0,
+   "calciumPct": 2.5,
+   "phosphorusPct": 0.35,
+   "costPerKg": 1.0
+  },
+  "Amaranthus": {
+   "dryMatterPct": 15.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 60.0,
+   "calciumPct": 2.0,
+   "phosphorusPct": 0.4,
+   "costPerKg": 2.0
+  },
+  "Colocasia Leaves": {
+   "dryMatterPct": 15.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.5,
+   "phosphorusPct": 0.3,
+   "costPerKg": 1.0
+  },
+  "Maize Silage": {
+   "dryMatterPct": 30.0,
+   "crudeProteinPct": 8.0,
+   "tdnPct": 65.0,
+   "calciumPct": 0.25,
+   "phosphorusPct": 0.22,
+   "costPerKg": 5.0
+  },
+  "Sorghum Silage": {
+   "dryMatterPct": 30.0,
+   "crudeProteinPct": 7.0,
+   "tdnPct": 58.0,
+   "calciumPct": 0.35,
+   "phosphorusPct": 0.2,
+   "costPerKg": 4.5
+  },
+  "Oat Silage": {
+   "dryMatterPct": 32.0,
+   "crudeProteinPct": 10.0,
+   "tdnPct": 60.0,
+   "calciumPct": 0.35,
+   "phosphorusPct": 0.3,
+   "costPerKg": 5.0
+  },
+  "Hay": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 8.0,
+   "tdnPct": 52.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.2,
+   "costPerKg": 10.0
+  },
+  "Groundnut Hay": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 12.0,
+   "tdnPct": 55.0,
+   "calciumPct": 1.4,
+   "phosphorusPct": 0.15,
+   "costPerKg": 12.0
+  },
+  "Lucerne Hay": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 18.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.4,
+   "phosphorusPct": 0.25,
+   "costPerKg": 22.0
+  },
+  "Cottonseed Cake": {
+   "dryMatterPct": 90.0,
+   "crudeProteinPct": 24.0,
+   "tdnPct": 70.0,
+   "calciumPct": 0.2,
+   "phosphorusPct": 0.7,
+   "costPerKg": 38.0
+  },
+  "Soybean Meal": {
+   "dryMatterPct": 89.0,
+   "crudeProteinPct": 46.0,
+   "tdnPct": 80.0,
+   "calciumPct": 0.3,
+   "phosphorusPct": 0.7,
+   "costPerKg": 55.0
+  },
+  "Broken Wheat": {
+   "dryMatterPct": 88.0,
+   "crudeProteinPct": 12.0,
+   "tdnPct": 82.0,
+   "calciumPct": 0.05,
+   "phosphorusPct": 0.35,
+   "costPerKg": 28.0
+  },
+  "Rice Bran": {
+   "dryMatterPct": 90.0,
+   "crudeProteinPct": 13.0,
+   "tdnPct": 70.0,
+   "calciumPct": 0.1,
+   "phosphorusPct": 1.5,
+   "costPerKg": 22.0
+  },
+  "Calcium Supplement": {
+   "dryMatterPct": 98.0,
+   "crudeProteinPct": 0.0,
+   "tdnPct": 0.0,
+   "calciumPct": 35.0,
+   "phosphorusPct": 0.0,
+   "costPerKg": 60.0
+  },
+  "Molasses": {
+   "dryMatterPct": 75.0,
+   "crudeProteinPct": 4.0,
+   "tdnPct": 72.0,
+   "calciumPct": 0.8,
+   "phosphorusPct": 0.08,
+   "costPerKg": 15.0
+  },
+  "Brewer's Grains": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 26.0,
+   "tdnPct": 66.0,
+   "calciumPct": 0.3,
+   "phosphorusPct": 0.6,
+   "costPerKg": 4.0
+  },
+  "Distillers Grains": {
+   "dryMatterPct": 30.0,
+   "crudeProteinPct": 28.0,
+   "tdnPct": 75.0,
+   "calciumPct": 0.15,
+   "phosphorusPct": 0.8,
+   "costPerKg": 8.0
+  },
+  "Coconut Cake": {
+   "dryMatterPct": 90.0,
+   "crudeProteinPct": 22.0,
+   "tdnPct": 74.0,
+   "calciumPct": 0.2,
+   "phosphorusPct": 0.6,
+   "costPerKg": 30.0
+  },
+  "Sesame Cake": {
+   "dryMatterPct": 90.0,
+   "crudeProteinPct": 38.0,
+   "tdnPct": 72.0,
+   "calciumPct": 2.0,
+   "phosphorusPct": 1.2,
+   "costPerKg": 40.0
+  },
+  "Linseed Cake": {
+   "dryMatterPct": 90.0,
+   "crudeProteinPct": 32.0,
+   "tdnPct": 74.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.8,
+   "costPerKg": 40.0
+  },
+  "CO-3 Napier": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 55.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "CO-4 Napier": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 10.0,
+   "tdnPct": 56.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "CO-5 Napier": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 11.0,
+   "tdnPct": 57.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Super Napier": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 11.0,
+   "tdnPct": 58.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Napier x Bajra Hybrid": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 10.0,
+   "tdnPct": 56.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Guinea Grass": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 54.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Para Grass": {
+   "dryMatterPct": 20.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 52.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Rhodes Grass": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 54.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Signal Grass": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 8.0,
+   "tdnPct": 52.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Setaria": {
+   "dryMatterPct": 20.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 54.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Sudan Grass": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 58.0,
+   "calciumPct": 0.45,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Sorghum": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 8.0,
+   "tdnPct": 58.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.5
+  },
+  "Multicut Sorghum": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 58.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.5
+  },
+  "Oats": {
+   "dryMatterPct": 20.0,
+   "crudeProteinPct": 10.0,
+   "tdnPct": 62.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.3,
+   "costPerKg": 3.0
+  },
+  "Pearl Millet": {
+   "dryMatterPct": 20.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 56.0,
+   "calciumPct": 0.45,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Finger Millet": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 8.0,
+   "tdnPct": 54.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Foxtail Millet": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 8.0,
+   "tdnPct": 54.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Paddy Green": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 8.0,
+   "tdnPct": 52.0,
+   "calciumPct": 0.3,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Teosinte": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 56.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.25,
+   "costPerKg": 2.0
+  },
+  "Cenchrus": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 52.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Anjan Grass": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 52.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Marvel Grass": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 7.0,
+   "tdnPct": 50.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Blue Panic": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 52.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Timothy Grass": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 9.0,
+   "tdnPct": 58.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.25,
+   "costPerKg": 3.0
+  },
+  "Ryegrass": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 14.0,
+   "tdnPct": 65.0,
+   "calciumPct": 0.5,
+   "phosphorusPct": 0.35,
+   "costPerKg": 3.0
+  },
+  "Orchard Grass": {
+   "dryMatterPct": 24.0,
+   "crudeProteinPct": 12.0,
+   "tdnPct": 60.0,
+   "calciumPct": 0.3,
+   "phosphorusPct": 0.3,
+   "costPerKg": 3.0
+  },
+  "Fescue": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 11.0,
+   "tdnPct": 58.0,
+   "calciumPct": 0.4,
+   "phosphorusPct": 0.3,
+   "costPerKg": 3.0
+  },
+  "Cowpea": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 18.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 3.0
+  },
+  "Lucerne": {
+   "dryMatterPct": 20.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.5,
+   "phosphorusPct": 0.3,
+   "costPerKg": 4.0
+  },
+  "Berseem": {
+   "dryMatterPct": 15.0,
+   "crudeProteinPct": 19.0,
+   "tdnPct": 62.0,
+   "calciumPct": 1.6,
+   "phosphorusPct": 0.3,
+   "costPerKg": 3.0
+  },
+  "Stylo": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 14.0,
+   "tdnPct": 55.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.2,
+   "costPerKg": 2.0
+  },
+  "Hedge Lucerne": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.5,
+   "phosphorusPct": 0.25,
+   "costPerKg": 3.0
+  },
+  "Horse Gram": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 15.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 3.0
+  },
+  "Sunhemp": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 16.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.0,
+   "phosphorusPct": 0.3,
+   "costPerKg": 2.0
+  },
+  "Cluster Bean": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 16.0,
+   "tdnPct": 60.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 2.0
+  },
+  "Desmanthus": {
+   "dryMatterPct": 25.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.5,
+   "phosphorusPct": 0.25,
+   "costPerKg": 3.0
+  },
+  "Velvet Bean": {
+   "dryMatterPct": 22.0,
+   "crudeProteinPct": 17.0,
+   "tdnPct": 58.0,
+   "calciumPct": 1.2,
+   "phosphorusPct": 0.3,
+   "costPerKg": 2.0
+  },
+  "Clover": {
+   "dryMatterPct": 18.0,
+   "crudeProteinPct": 20.0,
+   "tdnPct": 62.0,
+   "calciumPct": 1.3,
+   "phosphorusPct": 0.3,
+   "costPerKg": 3.0
+  }
+ },
+ "categoryCostPerKg": {
+  "Grass": 2,
+  "Legume": 3,
+  "Tree": 2,
+  "Vine": 1.5,
+  "Leaf": 1.5,
+  "Aquatic": 2,
+  "Hydroponic": 3,
+  "Byproduct": 3,
+  "Residue": 6,
+  "Dry": 8,
+  "Silage": 5,
+  "Energy": 15,
+  "Grain": 26,
+  "Concentrate": 35,
+  "Mineral": 60
+ }
+}

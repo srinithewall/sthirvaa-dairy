@@ -34,9 +34,18 @@ public class FeedDataSeeder implements CommandLineRunner {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private com.dairy.repository.FeedNutritionRepository feedNutritionRepository;
+
+    @Autowired
+    private com.dairy.service.optimizer.FeedReferenceValues feedReferenceValues;
+
     @Override
     public void run(String... args) throws Exception {
         seedFeeds();
+        seedCargillFeeds();
+        capMineralFeeds();
+        replaceStandInNutrition();
         dropAnimalStageUniqueConstraint();
         seedAnimalRequirements();
     }
@@ -160,6 +169,121 @@ public class FeedDataSeeder implements CommandLineRunner {
             }
         }
     }
+
+    /**
+     * Cargill Milkgen compound cattle feeds bought for the herd. Added by name when missing,
+     * so this also runs against an already-seeded catalogue. Nutrients are from the bag
+     * guarantees (CP min, fibre max, moisture max 11%); TDN is the typical value for
+     * BIS Type I compound feed of that protein grade. Cost is the bag price / 50 kg.
+     */
+    private void seedCargillFeeds() {
+        // name, CP %, TDN %, Ca %, cost per kg, remarks
+        Object[][] cargill = {
+            {"Cargill Milkgen 5000+", 20.0, 68.0, 0.8, 30.4, "For cows up to ~15 L/day. CP 20% min, fat 2.5% min, fibre 12% max."},
+            {"Cargill Milkgen 8000",  22.0, 70.0, 0.9, 34.0, "For cows ~15-25 L/day. CP 22% min, fat 2.5% min, fibre 10% max."},
+            {"Cargill Milkgen 10000", 24.0, 72.0, 1.0, 40.0, "For cows over 25 L/day. CP 24% min, fat 4% min, fibre 10% max."},
+        };
+        try {
+            List<String> existing = feedMasterRepository.findAll().stream()
+                .map(f -> f.getFeedName() == null ? "" : f.getFeedName().trim().toLowerCase())
+                .toList();
+            for (Object[] c : cargill) {
+                String name = (String) c[0];
+                if (existing.contains(name.toLowerCase())) continue;
+
+                FeedMaster feed = new FeedMaster();
+                feed.setFeedName(name);
+                feed.setCategory("Concentrate");
+                feed.setFeedType("Compound Feed");
+                feed.setReferenceSource("Cargill Milkgen bag label");
+                feed.setRemarks((String) c[5]);
+                feed.setCostRating("High");
+                feed.setPalatabilityRating(5);
+                feed.setCostPerKgAsFed((Double) c[4]);
+                feed.setMaxDailyQtyKg(8.0);
+                FeedMaster saved = feedService.saveFeed(feed);
+
+                FeedNutrition n = new FeedNutrition();
+                n.setFeedMaster(saved);
+                n.setDryMatterPct(89.0);
+                n.setMoisturePct(11.0);
+                n.setCrudeProteinPct((Double) c[1]);
+                n.setTdnPct((Double) c[2]);
+                n.setCalciumPct((Double) c[3]);
+                n.setPhosphorusPct(0.5);
+                n.setPrimaryNutrient("Protein+Energy");
+                n.setNutritionRating("Very High");
+                n.setReferenceSource("Cargill Milkgen bag label");
+                feedService.saveNutrition(n);
+
+                FeedKnowledge k = new FeedKnowledge();
+                k.setFeedMaster(saved);
+                k.setDescription(name + " - Cargill compound cattle feed (pellets).");
+                feedService.saveKnowledge(k);
+                System.out.println("Seeded feed: " + name);
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to seed Cargill feeds: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Daily limits for salt and mineral mixture where none is set. Without them the optimizer
+     * treats free, 100%-dry-matter salt as filler and suggests kilos of it.
+     */
+    private void capMineralFeeds() {
+        Map<String, Double> caps = Map.of("salt", 0.05, "mineral mixture", 0.15);
+        try {
+            for (FeedMaster f : feedMasterRepository.findAll()) {
+                if (f.getFeedName() == null || f.getMaxDailyQtyKg() != null) continue;
+                Double cap = caps.get(f.getFeedName().trim().toLowerCase());
+                if (cap == null) continue;
+                f.setMaxDailyQtyKg(cap);
+                feedMasterRepository.save(f);
+                System.out.println("Capped " + f.getFeedName() + " at " + cap + " kg/day");
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to cap mineral feeds: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Most of the catalogue was filled with one of three stand-in nutrient sets (DM/CP/TDN/Ca
+     * 25/10/60/0.3, 25/12/55/0.5, 25/20/65/1.2). Swap those for standard values from
+     * feed_reference_values.json. Rows that no longer match a stand-in set were edited by
+     * hand and are left alone, so this is safe to run on every start.
+     */
+    private void replaceStandInNutrition() {
+        double[][] standIns = {{25, 10, 60, 0.3}, {25, 12, 55, 0.5}, {25, 20, 65, 1.2}};
+        int fixed = 0;
+        try {
+            for (FeedNutrition n : feedNutritionRepository.findAllWithFeedMaster()) {
+                if (n.getFeedMaster() == null) continue;
+                boolean standIn = false;
+                for (double[] si : standIns) {
+                    if (eq(n.getDryMatterPct(), si[0]) && eq(n.getCrudeProteinPct(), si[1])
+                            && eq(n.getTdnPct(), si[2]) && eq(n.getCalciumPct(), si[3])) standIn = true;
+                }
+                if (!standIn) continue;
+                com.fasterxml.jackson.databind.JsonNode ref = feedReferenceValues.forFeed(n.getFeedMaster().getFeedName());
+                if (ref == null) continue;
+                n.setDryMatterPct(ref.get("dryMatterPct").asDouble());
+                n.setMoisturePct(100 - ref.get("dryMatterPct").asDouble());
+                n.setCrudeProteinPct(ref.get("crudeProteinPct").asDouble());
+                n.setTdnPct(ref.get("tdnPct").asDouble());
+                n.setCalciumPct(ref.get("calciumPct").asDouble());
+                n.setPhosphorusPct(ref.get("phosphorusPct").asDouble());
+                n.setReferenceSource("Standard values (ICAR / Feedipedia typical)");
+                feedNutritionRepository.save(n);
+                fixed++;
+            }
+            if (fixed > 0) System.out.println("Replaced stand-in nutrition on " + fixed + " feeds");
+        } catch (Exception e) {
+            System.err.println("Failed to replace stand-in nutrition: " + e.getMessage());
+        }
+    }
+
+    private static boolean eq(Double v, double x) { return v != null && Math.abs(v - x) < 1e-6; }
 
     private void seedAnimalRequirements() {
         animalRequirementRepository.deleteAll();

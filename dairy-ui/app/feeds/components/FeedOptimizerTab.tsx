@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import FeedingSchedule from './FeedingSchedule';
 import { useNotification } from '@/components/NotificationContext';
+import { herdCardOrder } from '@/lib/herdOrder';
 
 /**
  * Overlays sit at z-[3000]+ to clear the app chrome: Sidebar is z-[1000] and the
@@ -56,6 +57,7 @@ export default function FeedOptimizerTab({ feeds: feedRows }: Props) {
   const [selectedAnimalId, setSelectedAnimalId] = useState('');
   const [selectedAnimal, setSelectedAnimal] = useState<any>(null);
   const [isAnimalInfoOpen, setIsAnimalInfoOpen] = useState(false);
+  const [isAdjustOpen, setIsAdjustOpen] = useState(false);
 
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [isCustomizeModalOpen, setIsCustomizeModalOpen] = useState(false);
@@ -137,11 +139,17 @@ export default function FeedOptimizerTab({ feeds: feedRows }: Props) {
   // Feeds arrive as a prop from the page; only the herd list is fetched here.
   const fetchInitialData = async () => {
     try {
-      const herdRes = await api.get('/herds');
+      const [herdRes, eventsRes] = await Promise.all([
+        api.get('/herds'),
+        // Events give DIM and young-stock status for the Herds page order; optional.
+        api.get('/herds/events/all').catch(() => ({ data: [] })),
+      ]);
       // GET /herds returns { herds, counts, total }; tolerate a bare array too.
       const raw = Array.isArray(herdRes.data) ? herdRes.data : (herdRes.data?.herds || []);
       // DISPOSED (i.e. inactive) lives on `status`, matching every other screen.
-      setHerds(raw.filter((h: any) => String(h?.status || '').toUpperCase() !== 'DISPOSED'));
+      const active = raw.filter((h: any) => String(h?.status || '').toUpperCase() !== 'DISPOSED');
+      // Same order as the Herds page: milking cows by DIM first.
+      setHerds(active.sort(herdCardOrder(eventsRes.data || [])));
     } catch (err) {
       console.error('Failed to load animals', err);
     }
@@ -484,6 +492,106 @@ export default function FeedOptimizerTab({ feeds: feedRows }: Props) {
     </div>
   );
 
+  /** kg currently entered per feed, summed across duplicate rows. */
+  const currentKg = (feedId: any) =>
+    entries
+      .filter(e => String(e.feedId) === String(feedId))
+      .reduce((t, e) => t + (parseFloat(e.quantityKg) || 0), 0);
+
+  const fmtKg = (kg: number) => String(Math.round(kg * 100) / 100);
+
+  /**
+   * Writes the solver's suggested quantities into the modal's feed rows and re-evaluates.
+   * Feeds to add that aren't in the ration yet get a new row; feeds reduced to ~0 are removed.
+   */
+  const applyAdjustments = async () => {
+    const next = entries.filter(e => e.feedId || e.quantityKg).map(e => ({ ...e }));
+    const setQty = (feedId: any, newKg: number) => {
+      const rows = next.filter(e => String(e.feedId) === String(feedId));
+      if (rows.length === 0) {
+        if (newKg > 0.005) next.push({ feedId: String(feedId), quantityKg: fmtKg(newKg) });
+        return;
+      }
+      // Collapse duplicate rows of the same feed into the first one.
+      rows[0].quantityKg = fmtKg(newKg);
+      rows.slice(1).forEach(r => next.splice(next.indexOf(r), 1));
+      if (newKg <= 0.005) next.splice(next.indexOf(rows[0]), 1);
+    };
+    addRecs.forEach(r => setQty(r.feedId, currentKg(r.feedId) + (Number(r.quantityKg) || 0)));
+    reduceRecs.forEach(r => setQty(r.feedId, Math.max(0, currentKg(r.feedId) - (Number(r.quantityKg) || 0))));
+    if (next.length > 20) return showToast('Suggested ration needs more than 20 feed slots.', 'warning');
+    setEntries(next.length ? next : [{ feedId: '', quantityKg: '' }]);
+    await evaluateRation(
+      next.map(e => ({ feedId: parseInt(e.feedId, 10), quantityKg: parseFloat(e.quantityKg) }))
+        .filter(e => e.feedId && e.quantityKg),
+    );
+  };
+
+  /** One row per feed: name, current kg → suggested kg, and the change as a coloured chip. */
+  const renderAdjustments = (withApply: boolean) => {
+    if (addRecs.length === 0 && reduceRecs.length === 0) return null;
+    const rows = [
+      ...addRecs.map(r => ({ ...r, sign: 1 })),
+      ...reduceRecs.map(r => ({ ...r, sign: -1 })),
+    ];
+    return (
+      <div className="bg-[#FFF8E6] border border-accent/30 rounded-xl p-4">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            onClick={() => setIsAdjustOpen(o => !o)}
+            aria-expanded={isAdjustOpen}
+            className="flex-1 min-w-0 flex items-center gap-2 text-left"
+          >
+            <h4 className="font-bold text-[13px] flex items-center gap-2 text-accent-dark">
+              <AlertCircle size={16} /> Recommended Adjustments
+            </h4>
+            {addRecs.length > 0 && (
+              <span className="text-[11px] font-black px-1.5 py-0.5 rounded-md bg-green-100 text-green-700">▲ {addRecs.length}</span>
+            )}
+            {reduceRecs.length > 0 && (
+              <span className="text-[11px] font-black px-1.5 py-0.5 rounded-md bg-red-100 text-red-700">▼ {reduceRecs.length}</span>
+            )}
+            {isAdjustOpen ? <ChevronUp size={16} className="ml-auto text-text3" /> : <ChevronDown size={16} className="ml-auto text-text3" />}
+          </button>
+          {withApply && (
+            <button
+              onClick={applyAdjustments}
+              disabled={calculating}
+              className="text-[12px] font-bold text-white bg-brand px-3 py-1.5 rounded-lg hover:opacity-90 disabled:opacity-50"
+            >
+              Apply
+            </button>
+          )}
+        </div>
+        {isAdjustOpen && (
+        <div className="space-y-1.5 mt-3">
+          {rows.map((r, i) => {
+            const now = currentKg(r.feedId);
+            const delta = Number(r.quantityKg) || 0;
+            const to = Math.max(0, now + r.sign * delta);
+            const up = r.sign > 0;
+            return (
+              <div key={i} className="flex items-center gap-2 text-[12px]">
+                <span className="flex-1 min-w-0 truncate text-text">{r.name}</span>
+                <span className="tabular-nums text-text3">{fmtKg(now)}</span>
+                <span className="text-text3">→</span>
+                <span className="tabular-nums font-bold text-text w-12 text-right">{fmtKg(to)} kg</span>
+                <span
+                  className={`tabular-nums font-black text-[11px] px-2 py-0.5 rounded-md w-16 text-center ${
+                    up ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                  }`}
+                >
+                  {up ? '▲ +' : '▼ −'}{fmtKg(delta)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        )}
+      </div>
+    );
+  };
+
   const renderFinalStatus = () =>
     results?.finalStatus ? (
       <div className="bg-[#F5F9F6] border border-green-200 rounded-xl p-4 text-[13px] text-green-800 font-semibold">
@@ -627,41 +735,8 @@ export default function FeedOptimizerTab({ feeds: feedRows }: Props) {
             <div className="space-y-6">
               {renderCards()}
 
-              {(addRecs.length > 0 || reduceRecs.length > 0) && (
-                <div className="bg-[#FFF8E6] border border-accent/30 rounded-xl p-4">
-                  <h4 className="font-bold text-[13px] flex items-center gap-2 text-accent-dark mb-3">
-                    <AlertCircle size={16} /> Recommended Adjustments
-                  </h4>
-
-                  {addRecs.length > 0 && (
-                    <div className="mb-3">
-                      <div className="text-[11px] font-black uppercase tracking-wide text-green-700 mb-1">Add</div>
-                      <ul className="space-y-1 pl-5 list-disc text-[12px] text-text2">
-                        {addRecs.map((r, i) => (
-                          <li key={i}>
-                            {r.name} <span className="font-semibold text-text">{r.amount}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {reduceRecs.length > 0 && (
-                    <div>
-                      <div className="text-[11px] font-black uppercase tracking-wide text-red-700 mb-1">Reduce</div>
-                      <ul className="space-y-1 pl-5 list-disc text-[12px] text-text2">
-                        {reduceRecs.map((r, i) => (
-                          <li key={i}>
-                            {r.name} <span className="font-semibold text-text">{r.amount}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-
               {renderFinalStatus()}
+              {renderAdjustments(false)}
 
               <button
                 onClick={() => setIsScheduleModalOpen(true)}
@@ -827,6 +902,7 @@ export default function FeedOptimizerTab({ feeds: feedRows }: Props) {
                   <div className="space-y-4">
                     {renderCards()}
                     {renderFinalStatus()}
+                    {renderAdjustments(true)}
                   </div>
                 )}
               </div>

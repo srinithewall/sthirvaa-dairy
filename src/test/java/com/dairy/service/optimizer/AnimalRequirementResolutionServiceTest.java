@@ -69,7 +69,8 @@ class AnimalRequirementResolutionServiceTest {
 
         assertThat(profile.getResolvedStage()).isEqualTo("Dry Cow");
         assertThat(profile.isStageOverridden()).isFalse();
-        assertThat(profile.getTargets().get("DryMatter")).isEqualTo(15.0);
+        // Calculated, not the table's 15.0: no weight on record -> 450 kg x 1.9% for a dry cow.
+        assertThat(profile.getTargets().get("DryMatter")).isEqualTo(8.6);
     }
 
     @Test

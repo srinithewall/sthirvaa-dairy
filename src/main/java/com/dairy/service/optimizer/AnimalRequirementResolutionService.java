@@ -65,37 +65,43 @@ public class AnimalRequirementResolutionService {
         RequirementProfileDTO profile = new RequirementProfileDTO();
         profile.setResolvedStage(stage);
         profile.setStageOverridden(overridden);
-        profile.setRequirement(requirement);
-        Map<String, Double> targets = toTargets(requirement);
-        Double ca = lactationCalciumG(stage, herd);
-        if (ca != null && (targets.get("Calcium") == null || ca > targets.get("Calcium"))) {
-            targets.put("Calcium", ca);
+        // Targets from this animal's own weight, milk and days in milk; the seeded table is only
+        // a fallback for a stage the calculator doesn't know.
+        NutrientRequirements.Basis basis = NutrientRequirements.basis(
+                stage, herd.getCalculatedWeight(), herd.getAvgMilk30Days());
+        Map<String, Double> computed = NutrientRequirements.compute(stage, basis, herd.getDim());
+        if (computed != null) {
+            log.info("Requirements for animal {} ({}): stage={}, weight={} kg{}, milk={} L{}, dim={} -> {}",
+                    herd.getId(), herd.getAnimalName(), stage, basis.weightKg, basis.weightAssumed ? " (assumed)" : "",
+                    round1(basis.milkL), basis.milkAssumed ? " (assumed)" : "", herd.getDim(), computed);
+            profile.setRequirement(withTargets(requirement, computed));
+            profile.setTargets(computed);
+        } else {
+            profile.setRequirement(requirement);
+            profile.setTargets(toTargets(requirement));
         }
-        profile.setTargets(targets);
         return profile;
     }
 
-    /** Assumed weight when an animal has no girth or weighing on record. */
-    private static final double DEFAULT_COW_WEIGHT_KG = 450;
+    private static double round1(double v) { return Math.round(v * 10) / 10.0; }
 
-    /**
-     * Daily dietary calcium (g) for a milking cow from her own weight and 30-day milk average.
-     * Factorial approximation of NRC 2001 at ~45% absorption: about 0.036 g per kg body weight
-     * for maintenance plus 2.7 g per litre of milk. A 450 kg cow giving 15 L needs ~57 g, a
-     * 600 kg cow giving 25 L ~89 g (0.6-0.7% of dry matter). The seeded table gives every
-     * stage a flat 40 g, which under-feeds milking cows; this raises it, never lowers it.
-     * Null for non-lactating stages.
-     */
-    private Double lactationCalciumG(String stage, Herd herd) {
-        if (stage == null || !(stage.contains("Lactation") || stage.equals("Fresh Cow"))) return null;
-        double bw = herd.getCalculatedWeight() != null && herd.getCalculatedWeight() > 0
-                ? herd.getCalculatedWeight() : DEFAULT_COW_WEIGHT_KG;
-        double milk = herd.getAvgMilk30Days() != null && herd.getAvgMilk30Days() > 0 ? herd.getAvgMilk30Days() : 0;
-        double ca = Math.round(0.036 * bw + 2.7 * milk);
-        log.info("Calcium target for animal {} ({}): stage={}, weight={} kg{}, milk30d={} L -> {} g",
-                herd.getId(), herd.getAnimalName(), stage, bw,
-                herd.getCalculatedWeight() == null || herd.getCalculatedWeight() <= 0 ? " (default)" : "", milk, ca);
-        return ca;
+    /** Detached copy of the table row carrying the computed targets, so screens show the same numbers. */
+    private AnimalRequirement withTargets(AnimalRequirement r, Map<String, Double> t) {
+        AnimalRequirement c = new AnimalRequirement();
+        c.setId(r.getId());
+        c.setAnimalStage(r.getAnimalStage());
+        c.setBreed(r.getBreed());
+        c.setBodyWeightMin(r.getBodyWeightMin());
+        c.setBodyWeightMax(r.getBodyWeightMax());
+        c.setMilkYieldMin(r.getMilkYieldMin());
+        c.setMilkYieldMax(r.getMilkYieldMax());
+        c.setDryMatterIntake(t.get("DryMatter"));
+        c.setCrudeProteinReq(t.get("CrudeProtein"));
+        c.setTdnReq(t.get("TDN"));
+        c.setCalciumReq(t.get("Calcium"));
+        c.setPhosphorusReq(r.getPhosphorusReq());
+        c.setRemarks("Calculated from this animal's weight, milk and days in milk");
+        return c;
     }
 
     /** More non-null qualifying columns = a more specific match. See repository Javadoc for today's limitation. */

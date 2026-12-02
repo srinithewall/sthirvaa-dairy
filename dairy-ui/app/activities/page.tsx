@@ -8,6 +8,7 @@ import {
   Check, Plus, RefreshCw, Trash2, Pencil, ChevronRight, Lock, History, Clock, AlertTriangle,
 } from "lucide-react";
 import api from "@/lib/api";
+import { useNotification } from '@/components/NotificationContext';
 
 const FREQUENCY_LABEL: Record<string, string> = {
   DAILY: "Daily",
@@ -58,6 +59,7 @@ const describeSchedule = (r: Routine) => {
 };
 
 function ActivitiesPageInner() {
+  const { ask, showToast } = useNotification();
   const router = useRouter();
   const searchParams = useSearchParams();
   const highlightLogId = searchParams.get("logId");
@@ -161,7 +163,7 @@ function ActivitiesPageInner() {
       setCompletingLog(null);
       fetchTodayLogs();
     } catch (err) {
-      alert("Failed to complete task");
+      showToast("Failed to complete task", "error");
     }
   };
 
@@ -171,12 +173,12 @@ function ActivitiesPageInner() {
   };
 
   const handleDeleteTemplate = async (routine: any) => {
-    if (!confirm(`Delete the routine "${routine.title}"?`)) return;
+    if (!(await ask(`Delete the routine "${routine.title}"?`, "danger"))) return;
     try {
       await api.delete(`/activities/templates/${routine.id}`);
       fetchTemplates();
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Failed to delete routine");
+      showToast(err?.response?.data?.message || "Failed to delete routine", "error");
     }
   };
 

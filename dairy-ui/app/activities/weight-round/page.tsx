@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AppLayout from "@/components/AppLayout";
 import api from "@/lib/api";
+import { useNotification } from '@/components/NotificationContext';
 import { ArrowLeft, Check, RefreshCw, Play, X, TrendingDown, TrendingUp, Minus, Clock, BarChart3, Pencil } from "lucide-react";
 import WeightUpdateModal, { AnimalWeightTarget } from "@/components/WeightUpdateModal";
 
@@ -24,6 +25,7 @@ const localDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 function WeightRoundInner() {
+  const { ask } = useNotification();
   const router = useRouter();
   const searchParams = useSearchParams();
   const logId = searchParams.get("logId");
@@ -91,7 +93,7 @@ function WeightRoundInner() {
     const question = remaining > 0
       ? `${remaining} animal(s) are still unmeasured. Close the chore anyway? Reminders will stop for today.`
       : "Mark the weight round as done? Reminders will stop for today.";
-    if (!confirm(question)) return;
+    if (!(await ask(question))) return;
     try {
       await api.patch(`/activities/logs/${logId}/status`, { status: "COMPLETED" });
       router.push("/activities");

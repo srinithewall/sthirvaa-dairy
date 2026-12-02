@@ -5,6 +5,7 @@ import { LayoutDashboard, Bell, Layout, Droplets, ShoppingCart, DollarSign, Pack
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import api, { formatImageUrl } from '@/lib/api';
+import { useNotification } from '@/components/NotificationContext';
 import { changelogData } from '@/lib/changelog';
 
 interface SidebarItem {
@@ -59,6 +60,7 @@ const customerItems = (hasMilk: boolean): SidebarSection[] => [
 export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const [user, setUser] = React.useState({ username: 'Loading...', email: '', role: 'STAFF', staffId: null, customerId: null });
+  const { showToast } = useNotification();
   const [showModal, setShowModal] = React.useState(false);
   const [staffInfo, setStaffInfo] = React.useState<any>(null);
   const [showChangelogModal, setShowChangelogModal] = React.useState(false);
@@ -107,11 +109,11 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         settingValue: reminderStaffs,
         description: 'Comma-separated usernames/employee IDs of staff members who should receive notifications'
       });
-      alert('Notification settings saved successfully!');
+      showToast('Notification settings saved');
       setShowSettingsModal(false);
     } catch (err) {
       console.error('Failed to save settings:', err);
-      alert('Failed to save settings. Please try again.');
+      showToast('Failed to save settings. Please try again.', 'error');
     } finally {
       setIsSavingSettings(false);
     }

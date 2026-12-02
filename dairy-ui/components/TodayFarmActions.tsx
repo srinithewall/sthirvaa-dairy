@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Check, ClipboardList, AlertCircle, RefreshCw, X } from "lucide-react";
 import api from "@/lib/api";
+import { useNotification } from '@/components/NotificationContext';
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -33,6 +34,7 @@ const overdueLabel = (dueDate: string) => {
 };
 
 export default function TodayFarmActions() {
+  const { showToast } = useNotification();
   const router = useRouter();
   const [logs, setLogs] = useState<FarmActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,7 +67,7 @@ export default function TodayFarmActions() {
       setOpenLog(null);
       fetchTodayLogs();
     } catch (err) {
-      alert("Failed to complete task");
+      showToast("Failed to complete task", "error");
     } finally {
       setCompleting(false);
     }

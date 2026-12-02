@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import api from '@/lib/api';
+import { useNotification } from '@/components/NotificationContext';
 import { Search, Download, Image as ImageIcon, Check } from 'lucide-react';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export default function FeedMasterTab({ feeds: feedRows, loading, onRefresh }: Props) {
+  const { showToast } = useNotification();
   const [search, setSearch] = useState('');
   const [selectedFeedId, setSelectedFeedId] = useState<number | null>(null);
   const [showModal, setShowModal] = useState<any>(null);
@@ -42,11 +44,11 @@ export default function FeedMasterTab({ feeds: feedRows, loading, onRefresh }: P
       await api.post(`/feeds/${feedId}/image`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      alert('Image uploaded successfully!');
+      showToast('Image uploaded');
       onRefresh();
     } catch (err) {
       console.error('Failed to upload image', err);
-      alert('Failed to upload image.');
+      showToast('Failed to upload image.', 'error');
     }
   };
 

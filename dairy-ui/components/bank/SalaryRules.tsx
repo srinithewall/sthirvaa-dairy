@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import api from '@/lib/api';
+import { useNotification } from '@/components/NotificationContext';
 import { rupees } from '@/lib/bank';
 import { ChevronDown, Edit2, Plus, Trash2, X } from 'lucide-react';
 import AdvanceModal, { AdvanceEntry } from '@/components/bank/AdvanceModal';
@@ -33,6 +34,7 @@ const label = 'block text-[11px] font-black text-text3 uppercase tracking-widest
  * equal to start with and each month changeable (AdvanceModal).
  */
 export default function SalaryRules({ onSaved, onError }: { onSaved: (message: string) => void; onError: (message: string) => void }) {
+  const { ask } = useNotification();
   const [rules, setRules] = useState<SalaryRule[]>([]);
   const [staff, setStaff] = useState<StaffOption[]>([]);
   const [month, setMonth] = useState(thisMonth());
@@ -60,7 +62,7 @@ export default function SalaryRules({ onSaved, onError }: { onSaved: (message: s
   useEffect(() => { load(); }, [month]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const remove = async (r: SalaryRule) => {
-    if (!window.confirm(`Remove the salary rule for ${r.staffName}?`)) return;
+    if (!(await ask(`Remove the salary rule for ${r.staffName}?`, 'danger'))) return;
     try {
       await api.delete(`/bank/salary-rules/${r.staffId}`);
       onSaved(`Salary rule for ${r.staffName} removed.`);
@@ -309,6 +311,7 @@ function AdvancePanel({ staffId, month, version, onOpen, onChanged, onError }: {
   staffId: number; month: string; version: number;
   onOpen: (form: AdvanceForm) => void; onChanged: (msg: string) => void; onError: (msg: string) => void;
 }) {
+  const { ask } = useNotification();
   const [data, setData] = useState<{ entries: AdvanceEntry[]; schedule: ScheduleRow[]; totals: AdvanceTotals } | null>(null);
 
   const load = async () => {
@@ -321,7 +324,7 @@ function AdvancePanel({ staffId, month, version, onOpen, onChanged, onError }: {
   useEffect(() => { load(); }, [staffId, month, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const remove = async (e: AdvanceEntry) => {
-    if (!window.confirm(`Delete this ${e.type === 'GIVEN' ? 'advance' : 'repayment'} of ${rupees(e.amount)}?`)) return;
+    if (!(await ask(`Delete this ${e.type === 'GIVEN' ? 'advance' : 'repayment'} of ${rupees(e.amount)}?`, 'danger'))) return;
     try {
       await api.delete(`/bank/salary-rules/${staffId}/advances/${e.id}`);
       await load();

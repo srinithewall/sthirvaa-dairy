@@ -23,6 +23,8 @@ interface ConfirmState {
 interface NotificationContextType {
   showToast: (message: string, type?: NotificationType) => void;
   confirm: (message: string, onConfirm: () => void, type?: 'danger' | 'warning') => void;
+  /** The same dialog, awaited: true on Yes, false on Cancel. In place of the browser's confirm(). */
+  ask: (message: string, type?: 'danger' | 'warning') => Promise<boolean>;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
@@ -91,8 +93,19 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     });
   }, []);
 
+  const ask = useCallback((message: string, type: 'danger' | 'warning' = 'warning') =>
+    new Promise<boolean>(resolve => {
+      setConfirmState({
+        isOpen: true,
+        message,
+        type,
+        onConfirm: () => { setConfirmState((prev) => ({ ...prev, isOpen: false })); resolve(true); },
+        onCancel: () => { setConfirmState((prev) => ({ ...prev, isOpen: false })); resolve(false); },
+      });
+    }), []);
+
   return (
-    <NotificationContext.Provider value={{ showToast, confirm }}>
+    <NotificationContext.Provider value={{ showToast, confirm, ask }}>
       {children}
 
       {/* ── Toast Stack ── */}

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import api from '@/lib/api';
+import { useNotification } from '@/components/NotificationContext';
 import { rupees, todayIso, currentRole, canManageStore } from '@/lib/store';
 import {
   RationGroup, RationAnimal, RationPlan, ProductSetting, StoreItemLite, ResolvedLine, RuleSuggestion,
@@ -342,6 +343,7 @@ function BatchSetup({ groups, animals, groupOf, membersOf, onEdit, onMove, onCha
   membersOf: (g: RationGroup) => RationAnimal[]; onEdit: (g: RationGroup) => void;
   onMove: (herdId: number, groupId: number | null) => void; onChanged: () => void;
 }) {
+  const { ask } = useNotification();
   const [newName, setNewName] = useState('');
   const [suggesting, setSuggesting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -358,7 +360,7 @@ function BatchSetup({ groups, animals, groupOf, membersOf, onEdit, onMove, onCha
   };
 
   const removeBatch = async (g: RationGroup) => {
-    if (!confirm(`Delete batch "${g.name}"? Its animals go to whichever other batch's rule fits them.`)) return;
+    if (!(await ask(`Delete batch "${g.name}"? Its animals go to whichever other batch's rule fits them.`, 'danger'))) return;
     await api.delete(`/ration/groups/${g.id}`);
     onChanged();
   };

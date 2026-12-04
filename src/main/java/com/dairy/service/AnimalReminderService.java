@@ -44,12 +44,45 @@ public class AnimalReminderService {
     @Autowired
     private HerdRepository herdRepo;
 
+    @Autowired
+    private TreatmentService treatmentService;
+
+    /** Row type for an open treatment case whose recheck day has come. */
+    public static final String TREATMENT_RECHECK = "TREATMENT_RECHECK";
+
     /** Open reminders due today or earlier, most overdue first. */
     public List<AnimalReminderRow> getDue() {
         return getDue(LocalDate.now(ZONE));
     }
 
     public List<AnimalReminderRow> getDue(LocalDate today) {
+        List<AnimalReminderRow> rows = new ArrayList<>(eventReminders(today));
+        rows.addAll(treatmentRechecks(today));
+        rows.sort(Comparator.comparing(AnimalReminderRow::dueDate).thenComparing(AnimalReminderRow::herdId));
+        return rows;
+    }
+
+    /** Open treatment cases due a recheck: they stay until the recheck date moves or the case closes. */
+    private List<AnimalReminderRow> treatmentRechecks(LocalDate today) {
+        var due = treatmentService.rechecksDue(today);
+        if (due.isEmpty()) return List.of();
+        Map<Long, Herd> herds = new HashMap<>();
+        herdRepo.findAllById(due.stream().map(c -> c.getHerdId()).distinct().toList()).forEach(h -> herds.put(h.getId(), h));
+        List<AnimalReminderRow> rows = new ArrayList<>();
+        for (var c : due) {
+            Herd herd = herds.get(c.getHerdId());
+            if (herd == null || (herd.getStatus() != null && !"ACTIVE".equalsIgnoreCase(herd.getStatus()))) continue;
+            // Negative ids keep these apart from herd_events ids in the list's keys.
+            rows.add(new AnimalReminderRow(
+                    -c.getId(), herd.getId(), herd.getTagNumber(), herd.getAnimalName(),
+                    herd.getAnimalStatus(), herd.getImageUrl(), TREATMENT_RECHECK,
+                    "Recheck: " + TreatmentService.problemLabel(c.getProblem()),
+                    c.getFollowUpDate(), ChronoUnit.DAYS.between(c.getFollowUpDate(), today)));
+        }
+        return rows;
+    }
+
+    private List<AnimalReminderRow> eventReminders(LocalDate today) {
         List<HerdEvent> reminders = eventRepo.findByEventTypeInAndEventDateLessThanEqual(
                 DONE_BY_REMINDER.keySet(), today);
         if (reminders.isEmpty()) return List.of();
@@ -75,7 +108,6 @@ public class AnimalReminderService {
                     herd.getAnimalStatus(), herd.getImageUrl(), reminder.getEventType(), reminder.getTitle(),
                     reminder.getEventDate(), ChronoUnit.DAYS.between(reminder.getEventDate(), today)));
         }
-        rows.sort(Comparator.comparing(AnimalReminderRow::dueDate).thenComparing(AnimalReminderRow::herdId));
         return rows;
     }
 

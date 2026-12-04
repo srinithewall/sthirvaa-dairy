@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { X, Sun, Moon, Calendar, MessageSquare, Droplets, Check } from 'lucide-react';
+import { X, Sun, Moon, Calendar, MessageSquare, Droplets, Check, Milk } from 'lucide-react';
 import api, { formatImageUrl } from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
 
@@ -64,6 +64,17 @@ export default function LogYieldModal({
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const { showToast } = useNotification();
+
+  // Cows under a medicine milk hold today (Sick Bay): their milk is logged but must not be sold.
+  const [holds, setHolds] = useState<Record<number, string>>({});
+  useEffect(() => {
+    api.get('/herds/treatments/withdrawals').then(res => {
+      const m: Record<number, string> = {};
+      for (const h of res.data || []) m[h.herdId] = h.milkHoldUntil;
+      setHolds(m);
+    }).catch(() => {}); // no access or no holds: no flags
+  }, []);
+  const holdLabel = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
   // Latest calving date per animal, to list animals the way the Herds screen does
   const [lastCalving, setLastCalving] = useState<Record<number, string>>({});
@@ -286,6 +297,11 @@ export default function LogYieldModal({
                           <div>
                             <div className="font-bold text-text text-[12px] leading-tight">{entry.name}</div>
                             <div className="text-[9px] text-text3 font-mono opacity-80 mt-0.5">{entry.tag}</div>
+                            {date === todayStr() && holds[entry.herdId] && (
+                              <div className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black" title="Medicine in milk - keep out of the can">
+                                <Milk size={9} /> Discard till {holdLabel(holds[entry.herdId])}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>

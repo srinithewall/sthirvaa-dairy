@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AppLayout from "@/components/AppLayout";
 import api, { formatImageUrl } from "@/lib/api";
-import { ArrowLeft, Bug, ChevronRight, Microscope, RefreshCw, ShieldCheck, Syringe } from "lucide-react";
+import { ArrowLeft, Bug, ChevronRight, Microscope, RefreshCw, ShieldCheck, Stethoscope, Syringe } from "lucide-react";
 
 interface ReminderRow {
   eventId: number;
@@ -25,6 +25,7 @@ const TYPE: Record<string, { Icon: React.ElementType; cls: string; label: string
   DEWORMING_DUE: { Icon: Bug, cls: "bg-orange-50 text-orange-700 border-orange-200", label: "Deworming" },
   PREGNANCY_CHECK_DUE: { Icon: Microscope, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", label: "PD check" },
   AI_DUE: { Icon: Syringe, cls: "bg-violet-50 text-violet-700 border-violet-200", label: "AI" },
+  TREATMENT_RECHECK: { Icon: Stethoscope, cls: "bg-red-50 text-red-700 border-red-200", label: "Treatment recheck" },
 };
 
 const fmt = (iso: string) =>

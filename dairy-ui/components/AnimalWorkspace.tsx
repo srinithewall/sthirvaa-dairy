@@ -9,6 +9,7 @@ import {
   Milk, MilkOff
 } from 'lucide-react';
 import api, { formatImageUrl } from '@/lib/api';
+import TreatmentCasesPanel from '@/components/TreatmentCasesPanel';
 import { useNotification } from '@/components/NotificationContext';
 import WeightTracker from '@/components/WeightTracker';
 import { bullIdOf, notesOf, withBullId } from '@/lib/breeding';
@@ -1939,6 +1940,7 @@ export default function AnimalWorkspace({
         {/* ─── HEALTH TAB ─── */}
         {activeTab==='health' && (
           <div className="p-4 space-y-5 max-w-2xl mx-auto animate-in fade-in duration-200">
+            <TreatmentCasesPanel animal={herd} canEdit={isAdmin}/>
             {reminders.length > 0 && (
               <section>
                 <button onClick={() => setTasksOpen(o => !o)} aria-expanded={tasksOpen}

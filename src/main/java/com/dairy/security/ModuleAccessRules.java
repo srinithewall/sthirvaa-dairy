@@ -48,6 +48,8 @@ public final class ModuleAccessRules {
         rule("/api/feed-plans", Set.of("FEEDS"), Set.of("FEEDS")),
         rule("/api/animal-requirements", Set.of("FEEDS"), Set.of("FEEDS")),
         rule("/api/ration", Set.of("FEEDS"), Set.of("FEEDS")),
+        // Monitor: the vet medicine shelf, for whoever runs the herd or the feed.
+        rule("/api/shed", Set.of("HERDS", "FEEDS"), Set.of("HERDS", "FEEDS")),
 
         rule("/api/activities", Set.of("ACTIVITIES"), Set.of("ACTIVITIES")),
         // Today's chores show as a banner on every farm screen.

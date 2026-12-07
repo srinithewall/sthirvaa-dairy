@@ -1,0 +1,1 @@
+{"model": "yolo-world-s-bags", "classes": ["sack", "bag", "person"], "bag": [0, 1], "person": [2], "minScore": 0.25}

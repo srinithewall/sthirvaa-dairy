@@ -1,0 +1,7 @@
+config.toml
+outbox/
+dataset/
+logs/
+test_frames/
+.venv/
+__pycache__/

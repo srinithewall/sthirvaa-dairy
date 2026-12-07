@@ -106,6 +106,12 @@
 			<artifactId>h2</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<!-- Runs the shed cow-detection model (YOLO, .onnx) on the server; no Python needed. -->
+		<dependency>
+			<groupId>com.microsoft.onnxruntime</groupId>
+			<artifactId>onnxruntime</artifactId>
+			<version>1.20.0</version>
+		</dependency>
 	</dependencies>
 
 	<build>

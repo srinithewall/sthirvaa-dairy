@@ -1,0 +1,83 @@
+# Copy this file to config.toml and fill it in. config.toml holds the device token and camera
+# passwords, so it stays on the farm computer (it is git-ignored).
+
+[server]
+# Local testing: http://localhost:8080   Live: https://api-origin.sthirvaa.com
+url = "http://localhost:8080"
+# From the app: Shed > Setup > Add device. Shown once.
+device_token = "shd_paste_token_here"
+
+[photos]
+every_minutes = 5        # the app's setting (shed_snapshot_minutes) overrides this
+max_width = 1920         # photos are shrunk to this width before sending
+jpeg_quality = 88
+dark_below = 35          # mean brightness under this => DARK (not trusted)
+blurred_below = 40       # sharpness under this => BLURRED (dirty lens / out of focus)
+
+[live]
+# Live view in the app: frames are sent only while someone has it open, via the server.
+fps = 8                  # frames a second; ~2 Mbps upload at the defaults
+max_width = 640
+jpeg_quality = 65
+
+[storage]
+outbox_dir = "outbox"    # photos wait here while the internet is down
+dataset_dir = "dataset"  # every photo is also kept here for AI training; "" to turn off
+outbox_max_files = 3000
+
+# ---------------------------------------------------------------- cameras
+# Phone for testing (Android): install "IP Webcam" (Pavel Khlebovich), tap "Start server",
+# use the address it shows + /shot.jpg. Keep the phone on the charger and the screen may go off.
+[[camera]]
+key = "cam1"
+name = "Phone - manger left"
+type = "http"
+url = "http://192.168.1.50:8080/shot.jpg"         # quick frame: live view
+photo_url = "http://192.168.1.50:8080/photo.jpg"  # real photo: scheduled shots
+live_url = "http://192.168.1.50:8080/video"        # video stream: smoother live view
+
+# Store room camera: counts the feed bags once an hour (on the hour) and keeps a history of every
+# change in the app. role = "store" turns that on; every_minutes defaults to 60 for it.
+# [[camera]]
+# key = "store1"
+# name = "Store room"
+# type = "http"
+# url = "http://192.168.1.51:8080/shot.jpg"
+# photo_url = "http://192.168.1.51:8080/photo.jpg"
+# role = "store"
+# every_minutes = 60
+
+# This computer's own webcam - handy to test with no phone at all.
+# [[camera]]
+# key = "laptop"
+# name = "Laptop webcam"
+# type = "webcam"
+# index = 0
+
+# Real PoE camera later (Hikvision example; sub-stream 102 is enough for photos, main 101 is sharper).
+# [[camera]]
+# key = "cam1"            # reuse the phone's key to keep its history, or use a new key
+# name = "Manger left"
+# type = "rtsp"
+# url = "rtsp://admin:PASSWORD@192.168.1.64:554/Streaming/Channels/101"
+#
+# or its snapshot URL:
+# type = "http"
+# url = "http://192.168.1.64/ISAPI/Streaming/channels/101/picture"
+# username = "admin"
+# password = "PASSWORD"
+
+# ---------------------------------------------------------------- feed-time bursts
+# More photos around feeding so the app can later check feed was given and eaten.
+# upload_every_seconds: how often a photo is sent; save_every_seconds: kept on this computer only.
+[[burst]]
+start = "06:00"
+minutes = 90
+upload_every_seconds = 120
+save_every_seconds = 30
+
+[[burst]]
+start = "16:00"
+minutes = 90
+upload_every_seconds = 120
+save_every_seconds = 30

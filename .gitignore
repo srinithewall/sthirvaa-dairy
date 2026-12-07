@@ -48,3 +48,6 @@ tools/amcs-sync/credentials.json
 
 # Production database dumps: real farm data and login hashes, never commit
 db backups/
+
+# Breed model (307 MB) is over GitHub's 100 MB limit; it stays on the dev PC, so live runs without breed guesses.
+src/main/resources/models/clip-l14-vision-q.onnx

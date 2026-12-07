@@ -48,8 +48,13 @@ public final class ModuleAccessRules {
         rule("/api/feed-plans", Set.of("FEEDS"), Set.of("FEEDS")),
         rule("/api/animal-requirements", Set.of("FEEDS"), Set.of("FEEDS")),
         rule("/api/ration", Set.of("FEEDS"), Set.of("FEEDS")),
-        // Monitor: the vet medicine shelf, for whoever runs the herd or the feed.
+
+        // Shed monitor: camera photos and weighed feed, for whoever runs the herd or the feed.
         rule("/api/shed", Set.of("HERDS", "FEEDS"), Set.of("HERDS", "FEEDS")),
+        // The farm agent has no user login; its device token is checked in the controller.
+        rule("/api/shed/agent", OPEN, OPEN),
+        // The live stream is opened with a ticket that was already permission-checked.
+        rule("/api/shed/stream", OPEN, OPEN),
 
         rule("/api/activities", Set.of("ACTIVITIES"), Set.of("ACTIVITIES")),
         // Today's chores show as a banner on every farm screen.

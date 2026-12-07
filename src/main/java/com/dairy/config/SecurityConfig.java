@@ -83,6 +83,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/feeds/**").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/files/upload").permitAll()
+                // The farm's shed agent signs in with its device token, checked in ShedAgentController.
+                .requestMatchers(HttpMethod.POST, "/api/shed/agent/**").permitAll()
+                // Live MJPEG stream: the one-off ticket in the URL is the permission (ShedStreamController).
+                .requestMatchers(HttpMethod.GET, "/api/shed/stream/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/subscription-plans/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/settings/**").permitAll()

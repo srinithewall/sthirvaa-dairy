@@ -17,11 +17,14 @@ import java.util.*;
  * Shed alerts with repeat suppression: one open alert per dedup key. A push goes out when an alert
  * opens or gets more severe; an unacknowledged CRITICAL is pushed again after REPEAT_HOURS; a
  * notified alert sends one "back to normal" push when it clears. Pushes go to admin logins.
+ * At most one shed push goes out per PUSH_GAP_HOURS across all alerts - a flapping internet line
+ * or camera must not buzz phones all day. Every alert still shows on the Monitor screen.
  */
 @Service
 public class ShedAlertService {
 
-    static final int REPEAT_HOURS = 3;
+    static final int REPEAT_HOURS = 24;
+    static final int PUSH_GAP_HOURS = 24;
     private static final List<String> ORDER = List.of("CRITICAL", "WARNING", "INFO");
 
     private final ShedAlertRepository repo;
@@ -47,7 +50,8 @@ public class ShedAlertService {
             a.setMessage(message);
             if (worse) a.setSeverity(severity);
             boolean repeat = "CRITICAL".equals(a.getSeverity()) && a.getAcknowledgedAt() == null
-                && a.getNotifiedAt() != null && a.getNotifiedAt().isBefore(now.minusHours(REPEAT_HOURS));
+                // Never pushed (held back by the daily limit) or last pushed a day ago: push when allowed.
+                && (a.getNotifiedAt() == null || a.getNotifiedAt().isBefore(now.minusHours(REPEAT_HOURS)));
             if (worse || repeat) notify(a, now);
             return repo.save(a);
         }
@@ -67,8 +71,12 @@ public class ShedAlertService {
     @Transactional
     public void resolve(String dedupKey) {
         repo.findFirstByDedupKeyAndResolvedAtIsNull(dedupKey).ifPresent(a -> {
-            a.setResolvedAt(ShedService.now());
-            if (a.getNotifiedAt() != null) send("Shed: back to normal", a.getMessage().replaceFirst("\\.$", "") + " - fixed.");
+            LocalDateTime now = ShedService.now();
+            a.setResolvedAt(now);
+            if (a.getNotifiedAt() != null && pushAllowed(now)) {
+                a.setNotifiedAt(now);
+                send("Shed: back to normal", a.getMessage().replaceFirst("\\.$", "") + " - fixed.");
+            }
             repo.save(a);
         });
     }
@@ -107,7 +115,12 @@ public class ShedAlertService {
             ShedService.now().minusDays(days), PageRequest.of(0, 200));
     }
 
+    private boolean pushAllowed(LocalDateTime now) {
+        return !repo.existsByNotifiedAtAfter(now.minusHours(PUSH_GAP_HOURS));
+    }
+
     private void notify(ShedAlert a, LocalDateTime now) {
+        if (!pushAllowed(now)) return;
         a.setNotifiedAt(now);
         String title = "CRITICAL".equals(a.getSeverity()) ? "Shed: urgent" : "Shed: check needed";
         send(title, a.getMessage());

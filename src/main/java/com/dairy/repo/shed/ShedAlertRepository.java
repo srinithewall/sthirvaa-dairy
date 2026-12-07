@@ -11,5 +11,7 @@ import java.util.Optional;
 public interface ShedAlertRepository extends JpaRepository<ShedAlert, Long> {
     Optional<ShedAlert> findFirstByDedupKeyAndResolvedAtIsNull(String dedupKey);
     List<ShedAlert> findByResolvedAtIsNull();
+    /** Any alert that sent a push after this time - shed pushes are limited to one a day. */
+    boolean existsByNotifiedAtAfter(LocalDateTime since);
     List<ShedAlert> findByResolvedAtIsNullOrResolvedAtAfterOrderByLastSeenAtDesc(LocalDateTime since, Pageable page);
 }

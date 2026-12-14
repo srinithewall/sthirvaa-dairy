@@ -110,10 +110,21 @@ export default function InventoryPage() {
   const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   const [showBreedPrices, setShowBreedPrices] = useState(false);
+  // Ticked asset rows: totals follow the ticks, and "Show only ticked" narrows the list to them.
+  const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
+  const [onlyChecked, setOnlyChecked] = useState(false);
+  const toggleChecked = (id: number) => setCheckedIds(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    if (next.size === 0) setOnlyChecked(false);
+    return next;
+  });
+  const clearChecked = () => { setCheckedIds(new Set()); setOnlyChecked(false); };
 
   useEffect(() => {
     setSearchQuery('');
     setCategoryFilter('ALL');
+    clearChecked();
     fetchData();
   }, [activeTab]);
 
@@ -209,6 +220,18 @@ export default function InventoryPage() {
     return dateB.localeCompare(dateA);
   });
 
+  const checkedAssets = filteredAssets.filter(a => checkedIds.has(a.id));
+  const summaryAssets = checkedAssets.length > 0 ? checkedAssets : filteredAssets;
+  const shownAssets = onlyChecked && checkedAssets.length > 0 ? checkedAssets : filteredAssets;
+  const allShownChecked = shownAssets.length > 0 && shownAssets.every(a => checkedIds.has(a.id));
+  const toggleAllShown = () => setCheckedIds(prev => {
+    const next = new Set(prev);
+    if (allShownChecked) shownAssets.forEach(a => next.delete(a.id));
+    else shownAssets.forEach(a => next.add(a.id));
+    if (next.size === 0) setOnlyChecked(false);
+    return next;
+  });
+
   return (
     <AppLayout>
       <InventoryScopeToggle />
@@ -296,21 +319,34 @@ export default function InventoryPage() {
             <div className="min-w-0">
               <span className="text-[10px] font-bold text-brand-dark/70 uppercase tracking-widest block">Total Purchase Cost</span>
               <span className="text-lg sm:text-xl font-black text-brand-dark">
-                ₹{filteredAssets.reduce((sum, a) => sum + (a.value || 0), 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                ₹{summaryAssets.reduce((sum, a) => sum + (a.value || 0), 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </span>
             </div>
             <div className="min-w-0 pl-3 sm:pl-4 sm:ml-1 border-l border-brand/20">
               <span className="text-[10px] font-bold text-brand-dark/70 uppercase tracking-widest block">Total Market Value</span>
               <span className="text-lg sm:text-xl font-black text-brand-dark">
-                ₹{filteredAssets.reduce((sum, a) => sum + marketOf(a), 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                ₹{summaryAssets.reduce((sum, a) => sum + marketOf(a), 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </span>
             </div>
           </div>
           <div className="w-full sm:w-auto flex sm:block items-center justify-between gap-2 pt-2 sm:pt-0 border-t sm:border-0 border-brand/20 sm:text-right">
-            <span className="text-[10px] font-bold text-text3 uppercase tracking-widest sm:block">Assets Registered</span>
-            <span className="text-sm font-extrabold text-text sm:mt-0.5 sm:block">{filteredAssets.length} Items</span>
+            <span className="text-[10px] font-bold text-text3 uppercase tracking-widest sm:block">{checkedAssets.length > 0 ? 'Ticked' : 'Assets Registered'}</span>
+            <span className="text-sm font-extrabold text-text sm:mt-0.5 sm:block">{checkedAssets.length > 0 ? `${checkedAssets.length} of ${filteredAssets.length}` : filteredAssets.length} Items</span>
             <button onClick={() => setShowBreedPrices(true)} className="sm:mt-1 text-[11px] font-bold text-brand hover:underline">Breed prices</button>
           </div>
+        </div>
+      )}
+
+      {activeTab === 'assets' && checkedAssets.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4 text-[12px]">
+          <span className="px-2.5 py-1 rounded-full bg-brand text-white font-bold">{checkedAssets.length} ticked</span>
+          <button
+            onClick={() => setOnlyChecked(v => !v)}
+            className={`px-3 py-1 rounded-full border font-bold transition-colors ${onlyChecked ? 'bg-brand/10 border-brand text-brand' : 'bg-white border-border-custom text-text2 hover:border-brand'}`}
+          >
+            {onlyChecked ? 'Showing ticked only' : 'Show only ticked'}
+          </button>
+          <button onClick={clearChecked} className="px-3 py-1 rounded-full border border-border-custom bg-white text-text3 font-bold hover:text-danger">Clear</button>
         </div>
       )}
 
@@ -450,6 +486,9 @@ export default function InventoryPage() {
                 <table className="w-full text-left border-collapse text-[13px]">
                   <thead>
                     <tr className="bg-surface2 border-b border-border-custom">
+                      <th className="pl-4 pr-0 py-4 w-8">
+                        <input type="checkbox" className="w-4 h-4 accent-brand cursor-pointer align-middle" checked={allShownChecked} onChange={toggleAllShown} title="Tick all shown" />
+                      </th>
                       <th className="p-4 font-bold text-text3 uppercase text-[11px] tracking-wider">Asset Name</th>
                       <th className="p-4 font-bold text-text3 uppercase text-[11px] tracking-wider">Category</th>
                       <th className="p-4 font-bold text-text3 uppercase text-[11px] tracking-wider text-center">Status</th>
@@ -492,11 +531,14 @@ export default function InventoryPage() {
                   </thead>
                   <tbody>
                     {loading ? (
-                       <tr><td colSpan={8} className="p-8 text-center text-text3">Loading assets...</td></tr>
-                    ) : filteredAssets.length === 0 ? (
-                       <tr><td colSpan={8} className="p-8 text-center text-text3 italic">No assets found.</td></tr>
-                    ) : filteredAssets.map((asset) => (
-                      <tr key={asset.id} className="hover:bg-surface2 transition-colors border-b border-border-custom last:border-0">
+                       <tr><td colSpan={9} className="p-8 text-center text-text3">Loading assets...</td></tr>
+                    ) : shownAssets.length === 0 ? (
+                       <tr><td colSpan={9} className="p-8 text-center text-text3 italic">No assets found.</td></tr>
+                    ) : shownAssets.map((asset) => (
+                      <tr key={asset.id} className={`hover:bg-surface2 transition-colors border-b border-border-custom last:border-0 ${checkedIds.has(asset.id) ? 'bg-brand/5' : ''}`}>
+                        <td className="pl-4 pr-0 py-4 w-8">
+                          <input type="checkbox" className="w-4 h-4 accent-brand cursor-pointer align-middle" checked={checkedIds.has(asset.id)} onChange={() => toggleChecked(asset.id)} />
+                        </td>
                         <td className="p-4">
                           <div className="font-bold text-text">{asset.name}</div>
                           <div className="text-[11px] text-text3 font-mono">{asset.serialNumber || 'No Serial'}</div>
@@ -572,16 +614,19 @@ export default function InventoryPage() {
               <div className="md:hidden divide-y divide-border-custom">
                 {loading ? (
                   <div className="p-8 text-center text-text3">Loading assets...</div>
-                ) : filteredAssets.length === 0 ? (
+                ) : shownAssets.length === 0 ? (
                   <div className="p-8 text-center text-text3 italic">No assets found.</div>
                 ) : (
-                  filteredAssets.map((asset) => (
-                    <div key={asset.id} className="p-4 flex flex-col gap-3 hover:bg-surface2/30 transition-colors">
+                  shownAssets.map((asset) => (
+                    <div key={asset.id} className={`p-4 flex flex-col gap-3 hover:bg-surface2/30 transition-colors ${checkedIds.has(asset.id) ? 'bg-brand/5' : ''}`}>
                       <div className="flex justify-between items-start">
-                        <div>
+                        <label className="flex items-start gap-3 cursor-pointer">
+                          <input type="checkbox" className="w-4 h-4 mt-0.5 accent-brand" checked={checkedIds.has(asset.id)} onChange={() => toggleChecked(asset.id)} />
+                          <div>
                           <div className="font-bold text-text text-[14px]">{asset.name}</div>
                           <div className="text-[11px] text-text3 font-mono mt-0.5">{asset.serialNumber || 'No Serial'}</div>
-                        </div>
+                          </div>
+                        </label>
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                           asset.status === 'ACTIVE' ? 'bg-green-50 text-brand border border-brand/10' : 
                           asset.status === 'MAINTENANCE' ? 'bg-yellow-50 text-warn border border-warn/10' : 'bg-red-50 text-danger border border-danger/10'

@@ -4,9 +4,11 @@
 // row opens with her heat history and a form to record a heat.
 
 import React, { useState } from 'react';
-import { Flame, Plus, Trash2, X, Syringe, RotateCcw } from 'lucide-react';
+import { Flame, Plus, Trash2, X, Syringe, RotateCcw, Pencil, Baby } from 'lucide-react';
 import api from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
+import { SireDatalist } from '@/components/SireAnalysisCard';
+import { bullIdOf, notesOf, withBullId } from '@/lib/breeding';
 import {
   HEAT_EVENT, HEAT_SIGNS, HeatEventLike, HeatStatus, HeatSummary, fmtDate, heatDetails, isoToday,
 } from '@/lib/heat';
@@ -27,7 +29,7 @@ export const HEAT_STATUS: Record<HeatStatus, { label: string; pill: string; rank
 /** Sort key for the Heat tab: most urgent first, then soonest. */
 export const heatSortKey = (s: HeatSummary) => HEAT_STATUS[s.status].rank * 100000 + (s.daysToNext ?? 9999);
 
-function History({ s, onDelete }: { s: HeatSummary; onDelete: (e: HeatEventLike) => void }) {
+function History({ s, onDelete, onEditAi }: { s: HeatSummary; onDelete: (e: HeatEventLike) => void; onEditAi: (e: HeatEventLike) => void }) {
   if (!s.history.length) return <div className="text-[13px] text-text3">No heats recorded yet.</div>;
   return (
     <ol className="border-l-2 border-rose-200 ml-1.5 space-y-2.5">
@@ -36,7 +38,8 @@ function History({ s, onDelete }: { s: HeatSummary; onDelete: (e: HeatEventLike)
         const label = h.source === 'AI' ? 'Inseminated (in heat)' : h.source === 'RETURNED' ? 'Returned to heat' : 'Heat observed';
         const gapTone = h.gap == null ? '' : h.gap >= 18 && h.gap <= 24 ? 'text-green-700' : h.gap > 30 ? 'text-red-600' : 'text-amber-700';
         return (
-          <li key={`${h.date}-${h.event.id}`} className="relative pl-4">
+          <React.Fragment key={`${h.date}-${h.event.id}`}>
+          <li className="relative pl-4">
             <span className="absolute -left-[7px] top-1 w-3 h-3 rounded-full bg-rose-400 border-2 border-white" />
             <div className="flex items-start gap-2">
               <Icon size={14} className="text-rose-600 mt-0.5 shrink-0" />
@@ -45,8 +48,16 @@ function History({ s, onDelete }: { s: HeatSummary; onDelete: (e: HeatEventLike)
                   {fmtDate(h.date)} <span className="font-medium text-text2">· {label}</span>
                   {h.gap != null && <span className={`ml-1.5 text-[12px] font-black ${gapTone}`}>+{h.gap} days</span>}
                 </div>
-                {h.event.details && <div className="text-[12px] text-text3 break-words">{h.event.details}</div>}
+                {h.source === 'AI' ? (<>
+                  {bullIdOf(h.event.details) && <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-bold font-mono">Bull {bullIdOf(h.event.details)}</span>}
+                  {notesOf(h.event.details) && <div className="text-[12px] text-text3 break-words">{notesOf(h.event.details)}</div>}
+                </>) : h.event.details && <div className="text-[12px] text-text3 break-words">{h.event.details}</div>}
               </div>
+              {h.source === 'AI' && (
+                <button type="button" onClick={() => onEditAi(h.event)} aria-label="Edit AI" className="text-text3 hover:text-violet-700 p-1">
+                  <Pencil size={14} />
+                </button>
+              )}
               {h.source === 'OBSERVED' && (
                 <button type="button" onClick={() => onDelete(h.event)} aria-label="Delete heat" className="text-text3 hover:text-red-600 p-1">
                   <Trash2 size={14} />
@@ -54,6 +65,17 @@ function History({ s, onDelete }: { s: HeatSummary; onDelete: (e: HeatEventLike)
               )}
             </div>
           </li>
+          {h.calvedBefore && (
+            <li className="relative pl-4">
+              <span className="absolute -left-[7px] top-1 w-3 h-3 rounded-full bg-emerald-400 border-2 border-white" />
+              <div className="flex items-center gap-2 text-[13px]">
+                <Baby size={14} className="text-emerald-600 shrink-0" />
+                <span className="font-bold text-text">{fmtDate(h.calvedBefore)}</span>
+                <span className="font-medium text-text2">· Calved · new cycle</span>
+              </div>
+            </li>
+          )}
+          </React.Fragment>
         );
       })}
     </ol>
@@ -61,8 +83,8 @@ function History({ s, onDelete }: { s: HeatSummary; onDelete: (e: HeatEventLike)
 }
 
 /** One cow's heat cycle: where she is, her history, and recording a new heat. */
-export function HeatPanel({ herdId, name, s, minDate, onClose, onChanged }: {
-  herdId: number; name: string; s: HeatSummary;
+export function HeatPanel({ herdId, name, animalType, s, minDate, onClose, onChanged }: {
+  herdId: number; name: string; animalType?: string; s: HeatSummary;
   /** Earliest heat date: the day she turns 11 months, when her birth date is known. */
   minDate?: string | null;
   onClose: () => void; onChanged: () => void;
@@ -73,6 +95,30 @@ export function HeatPanel({ herdId, name, s, minDate, onClose, onChanged }: {
   const [signs, setSigns] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  // AI form: a new insemination, or editing one in the history (same SEMEN_GIVEN herd event as her page).
+  const [ai, setAi] = useState<{ id: number | null; date: string; bullId: string; notes: string } | null>(null);
+  const openAi = (e?: HeatEventLike) => {
+    setAdding(false);
+    setAi(e ? { id: e.id, date: e.eventDate.slice(0, 10), bullId: bullIdOf(e.details) ?? '', notes: notesOf(e.details) }
+            : { id: null, date: isoToday(), bullId: '', notes: '' });
+  };
+  const saveAi = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!ai) return;
+    setSaving(true);
+    try {
+      const details = withBullId(ai.bullId, ai.notes);
+      if (ai.id) await api.put(`/herds/events/${ai.id}`, { eventDate: ai.date, details });
+      else await api.post(`/herds/${herdId}/events`, { eventDate: ai.date, eventType: 'SEMEN_GIVEN', title: 'AI Performed', details });
+      showToast(ai.id ? 'AI updated' : 'AI recorded', 'success');
+      setAi(null);
+      onChanged();
+    } catch {
+      showToast("Couldn't save the AI. Try again.", 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
   const toggle = (x: string) => setSigns(xs => (xs.includes(x) ? xs.filter(y => y !== x) : [...xs, x]));
   const st = HEAT_STATUS[s.status];
 
@@ -126,7 +172,33 @@ export function HeatPanel({ herdId, name, s, minDate, onClose, onChanged }: {
           ))}
         </div>
 
-        {adding ? (
+        {ai ? (
+          <form onSubmit={saveAi} className="border border-violet-200 rounded-xl p-3 space-y-3">
+            <div className="text-[13px] font-black text-violet-700 flex items-center gap-1.5"><Syringe size={14} /> {ai.id ? 'Edit AI' : 'Record AI'}</div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="text-[11px] font-bold text-text3 uppercase tracking-wider">AI date</span>
+                <input type="date" required min={minDate ?? undefined} max={isoToday()} value={ai.date} onChange={e => setAi({ ...ai, date: e.target.value })}
+                  className="mt-1 w-full border border-border-custom rounded-lg px-3 py-2 text-[14px]" />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-bold text-text3 uppercase tracking-wider">Bull ID</span>
+                <input type="text" list="sire-bulls" value={ai.bullId} onChange={e => setAi({ ...ai, bullId: e.target.value })} placeholder="HF-40421"
+                  className="mt-1 w-full border border-border-custom rounded-lg px-3 py-2 text-[14px] font-mono" />
+              </label>
+            </div>
+            <SireDatalist animalType={animalType} />
+            <textarea value={ai.notes} onChange={e => setAi({ ...ai, notes: e.target.value })} rows={2} placeholder="Technician, semen batch, straws…"
+              className="w-full border border-border-custom rounded-lg px-3 py-2 text-[14px]" />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setAi(null)} className="flex-1 border border-border-custom rounded-lg py-2 text-[13px] font-bold text-text2">Cancel</button>
+              <button type="submit" disabled={saving}
+                className="flex-1 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-black rounded-lg py-2 text-[13px]">
+                {saving ? 'Saving…' : 'Save AI'}
+              </button>
+            </div>
+          </form>
+        ) : adding ? (
           <form onSubmit={save} className="border border-rose-200 rounded-xl p-3 space-y-3">
             <label className="block">
               <span className="text-[11px] font-bold text-text3 uppercase tracking-wider">Heat date</span>
@@ -146,7 +218,6 @@ export function HeatPanel({ herdId, name, s, minDate, onClose, onChanged }: {
             </div>
             <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} placeholder="Notes: time seen, strength, who saw it…"
               className="w-full border border-border-custom rounded-lg px-3 py-2 text-[14px]" />
-            <p className="text-[12px] text-text3">If she was inseminated on this heat, record the AI on her page instead. It counts as a heat here.</p>
             <div className="flex gap-2">
               <button type="button" onClick={() => setAdding(false)} className="flex-1 border border-border-custom rounded-lg py-2 text-[13px] font-bold text-text2">Cancel</button>
               <button type="submit" disabled={saving}
@@ -156,15 +227,21 @@ export function HeatPanel({ herdId, name, s, minDate, onClose, onChanged }: {
             </div>
           </form>
         ) : (
-          <button type="button" onClick={() => setAdding(true)}
-            className="w-full flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-lg py-2.5 text-[14px]">
-            <Plus size={16} /> Record heat
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setAdding(true)}
+              className="flex items-center justify-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-lg py-2.5 text-[14px]">
+              <Plus size={16} /> Record heat
+            </button>
+            <button type="button" onClick={() => openAi()}
+              className="flex items-center justify-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white font-black rounded-lg py-2.5 text-[14px]">
+              <Syringe size={16} /> Record AI
+            </button>
+          </div>
         )}
 
         <div>
           <div className="text-[11px] font-bold text-text3 uppercase tracking-wider mb-2">History</div>
-          <History s={s} onDelete={remove} />
+          <History s={s} onDelete={remove} onEditAi={openAi} />
         </div>
       </div>
     </div>

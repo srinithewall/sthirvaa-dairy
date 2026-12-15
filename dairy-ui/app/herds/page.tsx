@@ -1624,7 +1624,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
       {/* Clicks in the heat panel must not reach the Breeding backdrop, which closes it */}
       {heatOpen && (
         <div onClick={e => e.stopPropagation()}>
-          <HeatPanel herdId={heatOpen.h.id} name={heatOpen.h.animalName?.trim() || heatOpen.h.tagNumber} s={heatOpen.s}
+          <HeatPanel herdId={heatOpen.h.id} name={heatOpen.h.animalName?.trim() || heatOpen.h.tagNumber} animalType={heatOpen.h.animalType} s={heatOpen.s}
             minDate={heatAgeFrom(heatOpen.h.birthDate)}
             onClose={() => setHeatId(null)} onChanged={onEventsChanged} />
         </div>

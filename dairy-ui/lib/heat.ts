@@ -28,8 +28,10 @@ export interface HeatEventLike {
 export type HeatSource = 'OBSERVED' | 'AI' | 'RETURNED';
 export interface HeatEntry {
   date: string; source: HeatSource; event: HeatEventLike;
-  /** Days since the previous heat, if any. */
+  /** Days since the previous heat, if any. Null across a calving: those heats are different cycles. */
   gap: number | null;
+  /** She calved between the previous heat and this one. */
+  calvedBefore?: string | null;
 }
 
 export type HeatStatus =
@@ -92,9 +94,15 @@ export function summariseHeat(events: HeatEventLike[], today = isoToday()): Heat
     if (!prev || (s === 'AI' && prev.source !== 'AI')) byDate.set(e.eventDate, { source: s, event: e });
   }
   const asc = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b));
-  const history: HeatEntry[] = asc.map(([date, v], i) => ({
-    date, source: v.source, event: v.event, gap: i ? daysBetween(asc[i - 1][0], date) : null,
-  })).reverse();
+  const calvings = past.filter(e => CALVING_TYPES.includes((e.eventType || '').toUpperCase()))
+    .map(e => e.eventDate.slice(0, 10)).sort();
+  const history: HeatEntry[] = asc.map(([date, v], i) => {
+    const prev = i ? asc[i - 1][0] : '';
+    // A calving in between starts a new cycle: no heat-to-heat gap across it.
+    const calvedBefore = [...calvings].reverse().find(c => c > prev && c <= date) ?? null;
+    return { date, source: v.source, event: v.event, calvedBefore,
+      gap: i && !calvedBefore ? daysBetween(prev, date) : null };
+  }).reverse();
 
   const cycleGaps = history.map(h => h.gap).filter((g): g is number => g != null && g >= 15 && g <= 30);
   const ownCycle = cycleGaps.length > 0;
@@ -173,6 +181,11 @@ function openCycle(from: string, cycleDays: number, today: string, label: string
   let next = addDays(from, cycleDays), missed = 0;
   while (daysBetween(next, today) > HEAT_WINDOW_DAYS) { next = addDays(next, cycleDays); missed++; }
   const d = daysBetween(today, next);
+  // Heat seen today or yesterday: she is in heat now, the time to inseminate. Next heat is a cycle on.
+  if (!label && since <= 1) {
+    return { nextExpected: next as string | null, daysToNext: d as number | null, missedCycles: 0, status: 'IN_HEAT' as HeatStatus,
+      note: `Heat seen ${since ? 'yesterday' : 'today'} · inseminate now` };
+  }
   const status: HeatStatus = Math.abs(d) <= HEAT_WINDOW_DAYS ? 'IN_HEAT' : missed > 0 ? 'MISSED' : d <= 7 ? 'DUE_SOON' : 'UPCOMING';
   const note = missed > 0
     ? `${missed} expected heat${missed > 1 ? 's' : ''} not recorded since ${fmtDate(from)}`

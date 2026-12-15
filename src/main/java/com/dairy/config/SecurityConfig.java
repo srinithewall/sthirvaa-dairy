@@ -90,6 +90,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/subscription-plans/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/settings/**").permitAll()
+                // Public farm page: animal names, photos and cow/calf group only (PublicShowcaseController).
+                .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
                 .anyRequest().authenticated()
         );
 

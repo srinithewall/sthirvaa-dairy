@@ -142,6 +142,9 @@ export default function LoginPage() {
             <a href="#" className="text-[11px] text-brand font-bold hover:underline">Forgot your password?</a>
           </div>
         </form>
+        <a href="/" className="block text-center py-3 border-t border-black/5 text-[12px] font-black text-brand hover:bg-black/[0.02]">
+          Visit our farm →
+        </a>
       </div>
     </div>
   );

@@ -1,9 +1,14 @@
 'use client';
 
 import { redirect } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import PublicFarm from '@/components/PublicFarm';
 
+// farm.sthirvaa.com/ : staff with a session go to the dashboard;
+// everyone else sees the public farm page (it has a Login button).
 export default function RootPage() {
+  const [show, setShow] = useState<'wait' | 'public'>('wait');
+
   useEffect(() => {
     // If we're processing an SSO code, wait for SsoHandler to do its job
     const params = new URLSearchParams(window.location.search);
@@ -15,9 +20,9 @@ export default function RootPage() {
     if (token) {
       redirect('/dashboard');
     } else {
-      redirect('/login');
+      setShow('public');
     }
   }, []);
 
-  return null;
+  return show === 'public' ? <PublicFarm /> : null;
 }

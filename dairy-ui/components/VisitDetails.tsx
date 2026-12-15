@@ -1,11 +1,12 @@
 // The Visit us content. No hooks, so it renders on the server for the /visit page
 // and inside the client-side modal on the home page.
-import { Clock, MapPin, Milk, Egg, Flower2, Footprints, MessageCircle, Navigation } from 'lucide-react';
+import { Clock, MapPin, Milk, Egg, Flower2, Wheat, Footprints, MessageCircle, Navigation } from 'lucide-react';
 import { FARM, MILKS, GREEN, GOLD } from '@/lib/farmFacts';
 
 const ITEMS = [
   { icon: Milk, title: 'Fresh milk', text: `${MILKS.join(' · ')}. Every morning before 8 AM and every evening at 6 PM.` },
   { icon: Egg, title: 'Country eggs', text: 'From our own country chickens. Ask at the farm for today’s price.' },
+  { icon: Wheat, title: 'Cattle feed', text: 'For dairy farmers: wheat bran and Cargill feeds. Ask at the farm for today’s price.' },
   { icon: Flower2, title: 'Flowers', text: 'Roses, samanthi and chocolate flowers from our fields, sold at the day’s price.' },
   { icon: Footprints, title: 'Free farm visits', text: 'Meet the cows, chickens, ducks and goats, and walk through the flower fields.' },
 ];

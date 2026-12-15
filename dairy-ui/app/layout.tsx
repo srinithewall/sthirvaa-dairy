@@ -40,7 +40,7 @@ const farmJsonLd = {
   url: "https://farm.sthirvaa.com/",
   telephone: "+918431182353",
   description:
-    "Working dairy farm in Halasahalli, Hoskote selling fresh farm milk and country eggs at the farm. Free farm visits.",
+    "Working dairy farm in Halasahalli, Hoskote selling fresh farm milk, country eggs and cattle feed (wheat bran, Cargill feeds) at the farm. Free farm visits.",
   address: {
     "@type": "PostalAddress",
     streetAddress: "Sugulamma Temple Road, behind HRS Store, Halasahalli",

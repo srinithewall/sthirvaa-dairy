@@ -6,7 +6,7 @@ import { CREAM } from '@/lib/farmFacts';
 export const metadata: Metadata = {
   title: 'Visit Sthirvaa Farms | Fresh Farm Milk, Halasahalli, Hoskote',
   description:
-    'Fresh farm milk (A2A2, buffalo, cow), country eggs and flowers at Sthirvaa Farms, Halasahalli, Hoskote. Open daily 7 AM–5:30 PM. Free farm visits.',
+    'Fresh farm milk (A2A2, buffalo, cow), country eggs, cattle feed (wheat bran, Cargill) and flowers at Sthirvaa Farms, Halasahalli, Hoskote. Open daily 7 AM–5:30 PM. Free farm visits.',
   alternates: { canonical: '/visit' },
 };
 

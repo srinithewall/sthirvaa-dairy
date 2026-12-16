@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { HEAT_STATUS, HeatPanel, heatSortKey } from '@/components/HeatCycle';
 import type { WorkspaceTab } from '@/components/AnimalWorkspace';
 import { HEAT_EVENT, HEAT_WINDOW_DAYS, addDays, heatAgeFrom, inBreedingCycle, summariseHeat } from '@/lib/heat';
+import { calendarAgeOk } from '@/lib/breedingCalendar';
 
 /** Small amber tag for an animal still in quarantine after arrival; links to its onboarding checklist. */
 function QuarantineBadge({ herd, compact }: { herd: { id: number; onboardingDay?: number | null; quarantineDays?: number | null }; compact?: boolean }) {
@@ -754,6 +755,15 @@ export default function HerdsPage() {
         <AnimalWorkspace
           herd={selectedHerd}
           initialTab={workspaceTab}
+          nav={(() => {
+            // Same order as the herd cards (milking cows by DIM first); calves, under-13-month animals and poultry are left out.
+            const list = activeHerds.filter(h => !isPoultryType(h.animalType) && h.animalStatus !== 'CALF' && calendarAgeOk(h));
+            const i = list.findIndex(h => h.id === selectedHerd.id);
+            if (i < 0 || list.length < 2) return undefined;
+            const at = (d: number) => list[(i + d + list.length) % list.length];
+            return { index: i, total: list.length, prev: at(-1).animalName, next: at(1).animalName,
+              go: (d: -1 | 1) => handleHerdClick(at(d).id, 'breeding') };
+          })()}
           events={events}
           loadingEvents={loadingEvents}
           userRole={userRole}

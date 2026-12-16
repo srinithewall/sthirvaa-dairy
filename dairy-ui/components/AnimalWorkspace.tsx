@@ -6,7 +6,7 @@ import {
   Droplets, ShieldCheck, Bug, Pill, Activity, Microscope, Clock,
   AlertTriangle, CheckCircle2, XCircle, Plus, Trash2, MoreVertical,
   AlertCircle, Phone, Star, ChevronRight, Info, Home, ImageIcon, CheckCircle, Zap, Film, Sparkles, Search, X,
-  Milk, MilkOff
+  Milk, MilkOff, CalendarDays
 } from 'lucide-react';
 import api, { formatImageUrl } from '@/lib/api';
 import TreatmentCasesPanel from '@/components/TreatmentCasesPanel';
@@ -16,6 +16,8 @@ import { bullIdOf, notesOf, withBullId } from '@/lib/breeding';
 import { BcsTrendCard } from '@/components/BcsPicker';
 import { CallButton } from '@/components/EmergencyContacts';
 import SireAnalysisCard, { SireDatalist } from '@/components/SireAnalysisCard';
+import BreedingCalendar from '@/components/BreedingCalendar';
+import { calendarAgeOk } from '@/lib/breedingCalendar';
 import { HealthHeart, healthInfo } from '@/components/HealthHeart';
 
 /** Milking / reproductive status as one icon; the label shows on hover. */
@@ -52,7 +54,10 @@ interface Props {
   onBcsScored?: (bcs: number | null) => Promise<void>;
   /** Tab to open on, e.g. 'breeding' (AI Service) from the Breeding window. */
   initialTab?: WorkspaceTab;
+  /** Step to the previous / next animal in the herd list order (used by the breeding calendar). */
+  nav?: AnimalNav;
 }
+export interface AnimalNav { index: number; total: number; prev?: string; next?: string; go: (d: -1 | 1) => void }
 
 /* ─── Semen Catalog ──────────────────────────────
    Each entry maps to real-world bull semen available in India.
@@ -1130,13 +1135,14 @@ function AddEventModal({ herd, prefill, onClose, onSaved }: {
 /* ─── MAIN COMPONENT ─────────────────────────────── */
 export default function AnimalWorkspace({
   herd, events, loadingEvents, userRole, failedImages,
-  onBack, onEdit, onDelete, onEventAdded, onEventDeleted, onImageError, onEventUpdated, onBcsScored, initialTab,
+  onBack, onEdit, onDelete, onEventAdded, onEventDeleted, onImageError, onEventUpdated, onBcsScored, initialTab, nav,
 }: Props) {
   const [editingEvent, setEditingEvent] = useState<HerdEvent | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab ?? 'overview');
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [showSemenSelection, setShowSemenSelection] = useState(false);
   const [showRecommend, setShowRecommend] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
   // Header "Analyse": preview another bull's sire analysis on the AI Service tab.
   const [showAnalyse, setShowAnalyse] = useState(false);
   const [analyseQuery, setAnalyseQuery] = useState('');
@@ -1628,6 +1634,15 @@ export default function AnimalWorkspace({
             >
               <Star size={13} className="fill-amber-950"/><span className="hidden sm:inline">Recommendation</span>
             </button>
+            {calendarAgeOk(herd) && (
+            <button
+              onClick={() => { setActiveTab('breeding'); setShowCalendar(true); }}
+              className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-[11px] font-bold uppercase tracking-wide hover:bg-violet-100 transition-all shadow-sm"
+              title="Best months for AI and calving, with her AI and EDD weeks"
+            >
+              <CalendarDays size={14}/><span className="hidden sm:inline">Calendar</span>
+            </button>
+            )}
             </>) : statusBadges('justify-end')}
             <button
               onClick={() => setShowGallery(true)}
@@ -1725,6 +1740,9 @@ export default function AnimalWorkspace({
                 onPreview={b => { setSirePreview(b); setAnalyseQuery(b); }}
                 onClearPreview={() => { setSirePreview(''); setAnalyseQuery(''); }} />
             </div>
+            <BreedingCalendar open={showCalendar} onClose={() => setShowCalendar(false)}
+              herdId={herd.id} animalName={herd.animalName} animalType={herd.animalType} events={events}
+              nav={nav}/>
             {/* Semen recommendations: opened from the Recommendation button on the Sire Analysis card */}
             {showRecommend && (
               <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[2500] flex items-end sm:items-center justify-center p-0 sm:p-4"

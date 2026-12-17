@@ -12,7 +12,8 @@ import api, { formatImageUrl } from '@/lib/api';
 import TreatmentCasesPanel from '@/components/TreatmentCasesPanel';
 import { useNotification } from '@/components/NotificationContext';
 import WeightTracker from '@/components/WeightTracker';
-import { bullIdOf, notesOf, withBullId } from '@/lib/breeding';
+import { bullIdOf, notesOf, withBullId, semenOf, type SemenType } from '@/lib/breeding';
+import SemenPicker from './SemenPicker';
 import { BcsTrendCard } from '@/components/BcsPicker';
 import { CallButton } from '@/components/EmergencyContacts';
 import SireAnalysisCard, { SireDatalist } from '@/components/SireAnalysisCard';
@@ -632,6 +633,7 @@ function EditEventModal({ event, onClose, onSaved }: { event: HerdEvent; onClose
   const [date, setDate]     = useState(event.eventDate.slice(0, 10));
   const [title, setTitle]   = useState(event.title);
   const [bullId, setBullId] = useState(isAi ? bullIdOf(event.details) ?? '' : '');
+  const [semen, setSemen]   = useState<SemenType | ''>(isAi ? semenOf(event.details, event.title) ?? '' : '');
   const [notes, setNotes]   = useState(isAi ? notesOf(event.details) : event.details ?? '');
   const [saving, setSaving] = useState(false);
   const { showToast } = useNotification();
@@ -641,7 +643,7 @@ function EditEventModal({ event, onClose, onSaved }: { event: HerdEvent; onClose
     setSaving(true);
     try {
       const res = await api.put(`/herds/events/${event.id}`, {
-        eventDate: date, title, details: isAi ? withBullId(bullId, notes) : notes,
+        eventDate: date, title, details: isAi ? withBullId(bullId, notes, semen) : notes,
       });
       showToast('Event updated!');
       onSaved(res.data);
@@ -682,6 +684,8 @@ function EditEventModal({ event, onClose, onSaved }: { event: HerdEvent; onClose
               <label className={label}>Bull ID</label>
               <input type="text" list="sire-bulls" value={bullId} onChange={e=>setBullId(e.target.value)} placeholder="e.g. HF-40421"
                 className={`${input} placeholder:text-slate-300`}/>
+              <label className={`${label} mt-3`}>Semen</label>
+              <SemenPicker value={semen} onChange={setSemen}/>
             </div>
           )}
           <textarea rows={2} value={notes} onChange={e=>setNotes(e.target.value)}
@@ -911,6 +915,7 @@ function AddEventModal({ herd, prefill, onClose, onSaved }: {
   const [showCustomTitleInput, setShowCustomTitleInput] = useState(false);
   const [details, setDetails] = useState('');
   const [bullId, setBullId]   = useState('');
+  const [semen, setSemen]     = useState<SemenType | ''>('');
   
   // Follow-up reminder state
   const [setReminder, setSetReminder] = useState(false);
@@ -987,7 +992,7 @@ function AddEventModal({ herd, prefill, onClose, onSaved }: {
         eventDate: date,
         eventType: type,
         title: finalTitle,
-        details: type === 'SEMEN_GIVEN' ? withBullId(bullId, details) : details
+        details: type === 'SEMEN_GIVEN' ? withBullId(bullId, details, semen || (/natural/i.test(finalTitle) ? 'Natural' : '')) : details
       });
 
       // 2. Optional follow-up reminder event
@@ -1069,6 +1074,8 @@ function AddEventModal({ herd, prefill, onClose, onSaved }: {
               <input type="text" list="sire-bulls" value={bullId} onChange={e=>setBullId(e.target.value)}
                 placeholder="e.g. HF-40421"
                 className="w-full px-3 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl text-[12px] font-bold text-slate-800 focus:outline-none focus:border-brand placeholder:text-slate-300"/>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1.5 mt-3">Semen</label>
+              <SemenPicker value={semen} onChange={setSemen}/>
             </div>
           )}
 

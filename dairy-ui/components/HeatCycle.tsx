@@ -8,7 +8,8 @@ import { Flame, Plus, Trash2, X, Syringe, RotateCcw, Pencil, Baby } from 'lucide
 import api from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
 import { SireDatalist } from '@/components/SireAnalysisCard';
-import { bullIdOf, notesOf, withBullId } from '@/lib/breeding';
+import { bullIdOf, notesOf, withBullId, semenOf, type SemenType } from '@/lib/breeding';
+import SemenPicker from './SemenPicker';
 import {
   HEAT_EVENT, HEAT_SIGNS, HeatEventLike, HeatStatus, HeatSummary, fmtDate, heatDetails, isoToday,
 } from '@/lib/heat';
@@ -96,18 +97,18 @@ export function HeatPanel({ herdId, name, animalType, s, minDate, onClose, onCha
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   // AI form: a new insemination, or editing one in the history (same SEMEN_GIVEN herd event as her page).
-  const [ai, setAi] = useState<{ id: number | null; date: string; bullId: string; notes: string } | null>(null);
+  const [ai, setAi] = useState<{ id: number | null; date: string; bullId: string; semen: SemenType | ''; notes: string } | null>(null);
   const openAi = (e?: HeatEventLike) => {
     setAdding(false);
-    setAi(e ? { id: e.id, date: e.eventDate.slice(0, 10), bullId: bullIdOf(e.details) ?? '', notes: notesOf(e.details) }
-            : { id: null, date: isoToday(), bullId: '', notes: '' });
+    setAi(e ? { id: e.id, date: e.eventDate.slice(0, 10), bullId: bullIdOf(e.details) ?? '', semen: semenOf(e.details) ?? '', notes: notesOf(e.details) }
+            : { id: null, date: isoToday(), bullId: '', semen: '', notes: '' });
   };
   const saveAi = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!ai) return;
     setSaving(true);
     try {
-      const details = withBullId(ai.bullId, ai.notes);
+      const details = withBullId(ai.bullId, ai.notes, ai.semen);
       if (ai.id) await api.put(`/herds/events/${ai.id}`, { eventDate: ai.date, details });
       else await api.post(`/herds/${herdId}/events`, { eventDate: ai.date, eventType: 'SEMEN_GIVEN', title: 'AI Performed', details });
       showToast(ai.id ? 'AI updated' : 'AI recorded', 'success');
@@ -188,6 +189,7 @@ export function HeatPanel({ herdId, name, animalType, s, minDate, onClose, onCha
               </label>
             </div>
             <SireDatalist animalType={animalType} />
+            <SemenPicker value={ai.semen} onChange={v => setAi({ ...ai, semen: v })} />
             <textarea value={ai.notes} onChange={e => setAi({ ...ai, notes: e.target.value })} rows={2} placeholder="Technician, semen batch, straws…"
               className="w-full border border-border-custom rounded-lg px-3 py-2 text-[14px]" />
             <div className="flex gap-2">

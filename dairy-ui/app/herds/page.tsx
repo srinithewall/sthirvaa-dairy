@@ -19,7 +19,7 @@ import { byAgeDesc, dimOf, herdCardOrder, isYoungStock as isYoungStockOf } from 
 import { useNotification } from '@/components/NotificationContext';
 import { BcsBadge, BcsPickerModal, bcsTodayIso } from '@/components/BcsPicker';
 import { HealthHeart, healthInfo } from '@/components/HealthHeart';
-import { bullIdOf as bullIdFromDetails, notesOf, withBullId, PD_AFTER_AI_DAYS } from '@/lib/breeding';
+import { bullIdOf as bullIdFromDetails, notesOf, withBullId, semenOf, SEMEN_TYPES, PD_AFTER_AI_DAYS, type SemenType } from '@/lib/breeding';
 import Link from 'next/link';
 import { HEAT_STATUS, HeatPanel, heatSortKey } from '@/components/HeatCycle';
 import type { WorkspaceTab } from '@/components/AnimalWorkspace';
@@ -100,6 +100,9 @@ const EVENT_CONFIG: Record<string, { icon: React.ElementType; color: string; bg:
 };
 
 const REMINDER_TYPES = ['VACCINATION_DUE', 'DEWORMING_DUE', 'PREGNANCY_CHECK_DUE'];
+const SEMEN_STYLE: Record<SemenType, string> = {
+  Conventional: 'bg-sky-100 text-sky-800', Sorted: 'bg-pink-100 text-pink-700', Natural: 'bg-amber-100 text-amber-800',
+};
 
 /** Groups of figures the phone table view can show, one group at a time. */
 type PhoneGroup = 'milk' | 'breeding' | 'weight' | 'health' | 'next';
@@ -1311,19 +1314,56 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
   const [addedBullIds, setAddedBullIds] = useState<Record<number, string>>({});
   const [bullDraft, setBullDraft] = useState<{ eventId: number; value: string } | null>(null);
   const bullIdOf = (e?: HerdEvent) => (e && addedBullIds[e.id]) || bullIdFromDetails(e?.details);
+  // Semen types set from this window, by AI event id; the event whose type picker is open.
+  const [addedSemen, setAddedSemen] = useState<Record<number, SemenType>>({});
+  const [semenPick, setSemenPick] = useState<number | null>(null);
+  const semenTypeOf = (e: HerdEvent) => addedSemen[e.id] ?? semenOf(e.details, e.title);
 
   const saveBullId = async (e: HerdEvent) => {
     const value = bullDraft?.value.trim() ?? '';
     if (!value) { setBullDraft(null); return; }
     try {
       // Same storage as the AI form: "Bull ID: X." in front of the notes; date and title stay as recorded.
-      await api.put(`/herds/events/${e.id}`, { details: withBullId(value, notesOf(e.details)) });
+      await api.put(`/herds/events/${e.id}`, { details: withBullId(value, notesOf(e.details), semenTypeOf(e)) });
       setAddedBullIds(prev => ({ ...prev, [e.id]: value }));
       setBullDraft(null);
       showToast('Bull ID saved');
     } catch {
       showToast('Could not save the bull ID', 'error');
     }
+  };
+
+  const saveSemen = async (e: HerdEvent, semen: SemenType) => {
+    setSemenPick(null);
+    try {
+      await api.put(`/herds/events/${e.id}`, { details: withBullId(bullIdOf(e) ?? '', notesOf(e.details), semen) });
+      setAddedSemen(prev => ({ ...prev, [e.id]: semen }));
+      showToast(`${semen} semen saved`);
+    } catch {
+      showToast('Could not save the semen type', 'error');
+    }
+  };
+
+  /** Semen flag: Conventional / Sorted / Natural. Tap to set or change it. */
+  const semenCell = (e: HerdEvent) => {
+    const t = semenTypeOf(e);
+    if (semenPick === e.id) {
+      return (
+        <span className="inline-flex items-center gap-1" onClick={ev => ev.stopPropagation()}>
+          {SEMEN_TYPES.map(o => (
+            <button key={o} onClick={() => saveSemen(e, o)}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${SEMEN_STYLE[o]} ${t === o ? 'ring-2 ring-brand' : ''}`}>{o}</button>
+          ))}
+          <button onClick={() => setSemenPick(null)} aria-label="Cancel" className="px-1 text-text3"><X size={12} /></button>
+        </span>
+      );
+    }
+    return (
+      <button onClick={ev => { ev.stopPropagation(); setSemenPick(e.id); }} title="Semen type: tap to change"
+        className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-sans whitespace-nowrap ${t ? SEMEN_STYLE[t] : 'border border-dashed border-slate-300 text-text3 hover:text-brand'}`}>
+        {t ?? '+ Semen'}
+      </button>
+    );
   };
 
   /** Bull ID, or (when the AI was recorded without one) a small "+ Add" that edits it in place. */
@@ -1548,7 +1588,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
                     <tr key={r.h.id} onClick={() => open(r.h.id)} className="hover:bg-brand/5 cursor-pointer">
                       <td className="py-2.5 px-4"><Name h={r.h} /></td>
                       <td className="py-2.5 px-4 text-xs font-semibold text-text2 whitespace-nowrap">{fmt(r.conceivingAi!.eventDate)}</td>
-                      <td className="py-2.5 px-4 text-xs font-bold text-text font-mono whitespace-nowrap">{bullCell(r.conceivingAi!)}</td>
+                      <td className="py-2.5 px-4 text-xs font-bold text-text font-mono whitespace-nowrap"><div>{bullCell(r.conceivingAi!)}</div><div className="mt-1">{semenCell(r.conceivingAi!)}</div></td>
                       <td className="py-2.5 px-4 text-sm font-bold text-text text-right whitespace-nowrap">{r.gestationDays} <span className="text-[10px] text-text3 font-semibold">/ {r.gestationLen} d</span></td>
                       <td className="py-2.5 px-4 text-sm font-bold text-text whitespace-nowrap">{fmt(r.edd!)}</td>
                       <td className="py-2.5 px-4 text-right">{dueBadge(r.daysToEdd, 'Calving')}</td>
@@ -1569,6 +1609,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
                       {stat('EDD', fmt(r.edd!))}
                       {stat('Bull ID', bullCell(r.conceivingAi!))}
                     </div>
+                    <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-text3">Semen {semenCell(r.conceivingAi!)}</div>
                     <div className="mt-2 h-1.5 rounded-full bg-slate-100 overflow-hidden">
                       <div className="h-full rounded-full bg-pink-400" style={{ width: `${Math.min(100, Math.round(r.gestationDays / r.gestationLen * 100))}%` }} />
                     </div>
@@ -1588,7 +1629,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
                     <tr key={r.h.id}>
                       <td className="py-2.5 px-4"><button onClick={() => open(r.h.id)} title="Open her page" className="text-left hover:opacity-80"><Name h={r.h} /></button></td>
                       <td className="py-2.5 px-4 text-xs font-semibold text-text2 whitespace-nowrap">{fmt(r.latestAi!.eventDate)}</td>
-                      <td className="py-2.5 px-4 text-xs font-bold text-text font-mono whitespace-nowrap">{bullCell(r.latestAi!)}</td>
+                      <td className="py-2.5 px-4 text-xs font-bold text-text font-mono whitespace-nowrap"><div>{bullCell(r.latestAi!)}</div><div className="mt-1">{semenCell(r.latestAi!)}</div></td>
                       <td className="py-2.5 px-4 whitespace-nowrap">
                         <div className="text-xs font-semibold text-text2">{fmt(returnHeat(r).ret)}</div>
                         {returnHeat(r).badge}
@@ -1619,6 +1660,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
                         {stat('Bull ID', bullCell(r.latestAi!))}
                         {stat('PD Due', fmt(r.pdDue!))}
                       </div>
+                      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-text3">Semen {semenCell(r.latestAi!)}</div>
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-[11px] text-text3">Return heat {fmt(returnHeat(r).ret)} {returnHeat(r).badge}</span>
                         <div className="flex items-center gap-2">{aiBtn(r)}{heatSeenBtn(r)}</div>

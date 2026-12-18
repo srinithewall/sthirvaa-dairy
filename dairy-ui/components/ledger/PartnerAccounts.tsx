@@ -1,12 +1,16 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Check, Lock, Trash2, Unlock, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Lock, Trash2, Unlock, X } from 'lucide-react';
 import api from '@/lib/api';
 
 /** The partner accounts for one month (see SettlementService): sides, carry-forwards, pay, meeting lock. */
 export interface Bill { id: number; date: string; category: string; description?: string | null; amount: number; group: string; feedType?: string | null }
-export interface Carry { id: number; expenseId?: number | null; sourceDate?: string | null; purpose?: string | null; amount: number; fromMonth: string; toMonth: string }
+export interface Carry {
+  id: number; expenseId?: number | null; sourceDate?: string | null; purpose?: string | null; amount: number; fromMonth: string; toMonth: string;
+  /** A bill of toMonth marked as the part of an earlier bill (split by hand): no total changes. */
+  inLedger?: boolean;
+}
 export interface Sheet {
   month: string; partner: string | null; sharePercent: number; minimum: number;
   milk: number; herd: Bill[]; herdBills: number; carriedIn: number; carriedOut: number;
@@ -100,7 +104,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
                   <div className="text-[11px] text-text3">{c.sourceDate ?? ''} · {monthName(c.fromMonth)} → {monthName(c.toMonth)}</div>
                 </div>
                 <span className="tabular-nums">{rupees(c.amount)}</span>
-                {!locked && dir === 'out' && (
+                {!locked && (dir === 'out' || c.inLedger) && (
                   <button type="button" aria-label="Remove carry-forward" disabled={busy}
                     onClick={() => act(() => api.delete(`/settlement/${m}/carry/${c.id}`))} className="p-1 text-text3 hover:text-danger">
                     <Trash2 size={13} />
@@ -218,38 +222,63 @@ function Band({ title, onClose }: { title: React.ReactNode; onClose: () => void 
   );
 }
 
-/** Carry part of a bill to a later month. */
+/**
+ * Carry part of a bill to a later month (→), or mark the bill as the part of an earlier month's bill
+ * already split by hand (←: carried in, no total changes).
+ */
 export function CarryDialog({ bill, month, busy, onClose, onSave }: {
   bill: { id: number; date: string; amount: number; description?: string | null }; month: string; busy: boolean;
-  onClose: () => void; onSave: (b: object) => void;
+  onClose: () => void; onSave: (to: 'later' | 'earlier', body: object) => void;
 }) {
+  const [mode, setMode] = useState<'later' | 'earlier'>('later');
   const [amount, setAmount] = useState(String(Math.round(bill.amount)));
   const [to, setTo] = useState(shiftMonth(month, 1));
+  const [from, setFrom] = useState(shiftMonth(month, -1));
   const [purpose, setPurpose] = useState(bill.description ?? '');
   const input = 'w-full bg-white border border-border-custom rounded-lg px-2.5 py-2 text-[14px] font-bold text-text';
+  const tab = (on: boolean) => `flex-1 py-2 inline-flex items-center justify-center ${on ? 'bg-[#1b4332] text-white' : 'bg-white text-text2'}`;
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
       <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
         <Band title={rupees(bill.amount)} onClose={onClose} />
         <div className="p-6 space-y-3">
-        <div className="text-[11px] font-bold text-text3 uppercase">{bill.date}</div>
-        <div className="flex gap-2">
-          <div className="flex items-center flex-1 bg-white border border-border-custom rounded-lg px-2.5">
-            <span className="text-text3 font-bold">₹</span>
-            <input type="number" min={1} max={bill.amount} value={amount} onChange={e => setAmount(e.target.value)} aria-label="Amount"
-              className="w-full py-2 pl-1 text-[14px] font-bold text-text tabular-nums outline-none" />
+          <div className="text-[11px] font-bold text-text3 uppercase">{bill.date}</div>
+          <div className="flex rounded-lg border border-border-custom overflow-hidden" role="group">
+            <button type="button" className={tab(mode === 'earlier')} onClick={() => setMode('earlier')} aria-label="Carried in from an earlier month" title="Carried in from an earlier month">
+              <ArrowLeft size={16} />
+            </button>
+            <button type="button" className={tab(mode === 'later')} onClick={() => setMode('later')} aria-label="Carry to a later month" title="Carry to a later month">
+              <ArrowRight size={16} />
+            </button>
           </div>
-          <ArrowRight size={18} className="self-center text-text3" />
-          <input type="month" min={shiftMonth(month, 1)} value={to} onChange={e => setTo(e.target.value)} aria-label="To month" className={`${input} flex-1`} />
-        </div>
-        <input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="Purpose" aria-label="Purpose" className={input} />
-        <div className="flex gap-2 justify-end">
-          <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg border border-border-custom text-[12px] font-bold text-text2">Cancel</button>
-          <button type="button" disabled={busy} onClick={() => onSave({ expenseId: bill.id, amount: Number(amount), toMonth: to, purpose })}
-            className="px-4 py-2 rounded-lg bg-brand text-white text-[12px] font-black disabled:opacity-60 inline-flex items-center gap-1">
-            <Check size={14} /> Carry
-          </button>
-        </div>
+          {mode === 'later' ? (
+            <div className="flex gap-2">
+              <div className="flex items-center flex-1 bg-white border border-border-custom rounded-lg px-2.5">
+                <span className="text-text3 font-bold">₹</span>
+                <input type="number" min={1} max={bill.amount} value={amount} onChange={e => setAmount(e.target.value)} aria-label="Amount"
+                  className="w-full py-2 pl-1 text-[14px] font-bold text-text tabular-nums outline-none" />
+              </div>
+              <ArrowRight size={18} className="self-center text-text3" />
+              <input type="month" min={shiftMonth(month, 1)} value={to} onChange={e => setTo(e.target.value)} aria-label="To month" className={`${input} flex-1`} />
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input type="month" max={shiftMonth(month, -1)} value={from} onChange={e => setFrom(e.target.value)} aria-label="From month" className={`${input} flex-1`} />
+              <ArrowRight size={18} className="self-center text-text3" />
+              <div className="flex-1 self-center text-[14px] font-black text-text">{monthName(month)}</div>
+            </div>
+          )}
+          <input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="Purpose" aria-label="Purpose" className={input} />
+          <div className="flex gap-2 justify-end">
+            <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg border border-border-custom text-[12px] font-bold text-text2">Cancel</button>
+            <button type="button" disabled={busy}
+              onClick={() => onSave(mode, mode === 'later'
+                ? { expenseId: bill.id, amount: Number(amount), toMonth: to, purpose }
+                : { expenseId: bill.id, fromMonth: from, purpose })}
+              className="px-4 py-2 rounded-lg bg-brand text-white text-[12px] font-black disabled:opacity-60 inline-flex items-center gap-1">
+              <Check size={14} /> Save
+            </button>
+          </div>
         </div>
       </div>
     </div>

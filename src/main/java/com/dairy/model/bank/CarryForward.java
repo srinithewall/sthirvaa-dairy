@@ -42,6 +42,15 @@ public class CarryForward {
     @Column(name = "to_month", nullable = false, length = 7)
     private String toMonth;
 
+    /**
+     * True when the amount is already a bill dated in toMonth (a bill split by hand before carry-forwards
+     * existed): it is shown as carried in, but neither month's total changes.
+     */
+    @Column(name = "in_ledger")
+    private Boolean inLedger;
+
+    public boolean isAlreadyInLedger() { return Boolean.TRUE.equals(inLedger); }
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

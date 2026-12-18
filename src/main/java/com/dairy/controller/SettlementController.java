@@ -27,6 +27,13 @@ public class SettlementController {
         return settlementService.carry(month, body);
     }
 
+    /** Marks a bill of this month as carried in from an earlier month. Body: expenseId, fromMonth, purpose. */
+    @PostMapping("/{month}/carried-in")
+    @PreAuthorize("@ss.can('LEDGER', 'EDIT')")
+    public Map<String, Object> carriedIn(@PathVariable String month, @RequestBody Map<String, Object> body) {
+        return settlementService.carriedIn(month, body);
+    }
+
     @DeleteMapping("/{month}/carry/{id}")
     @PreAuthorize("@ss.can('LEDGER', 'EDIT')")
     public Map<String, Object> deleteCarry(@PathVariable String month, @PathVariable Long id) {

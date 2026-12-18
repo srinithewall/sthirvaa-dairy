@@ -84,6 +84,7 @@ public class CostReportService {
             if (h != null) lines.add(new Line(b.expense().getDate(), h, b.expense().getAmount()));
         }
         for (CarryForward c : settlementService.carries(ym)) {
+            if (c.isAlreadyInLedger()) continue; // the bill is already counted on its own date
             String h = c.getExpenseId() == null ? "Feed" : headOfBill.computeIfAbsent(c.getExpenseId(), id ->
                     expenseRepository.findById(id).map(e -> head(CostSide.group(e.getCategory()), CostSide.feedType(e))).orElse("Feed"));
             if (h == null) continue;

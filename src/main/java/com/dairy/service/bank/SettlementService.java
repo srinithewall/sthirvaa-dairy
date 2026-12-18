@@ -93,18 +93,34 @@ public class SettlementService {
         SalaryRule rule = partnerRule();
         Staff partner = rule == null ? null : staffRepository.findById(rule.getStaffId()).orElse(null);
 
+        List<CarryForward> carryList = carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month);
+        // Bills of this month marked as a part carried in from an earlier month.
+        Set<Long> markedIn = new HashSet<>();
+        for (CarryForward c : carryList) {
+            if (c.isAlreadyInLedger() && month.equals(c.getToMonth()) && c.getExpenseId() != null) markedIn.add(c.getExpenseId());
+        }
         List<Map<String, Object>> herd = new ArrayList<>(), young = new ArrayList<>();
         Map<Long, String> sides = new LinkedHashMap<>();
-        double herdBills = 0, youngBills = 0;
+        double herdBills = 0, youngBills = 0, markedInAmount = 0;
         for (Bill b : bills(ym)) {
             Expense e = b.expense();
             sides.put(e.getId(), b.side());
             if (CostSide.YOUNG.equals(b.side())) { young.add(line(e, b.group())); youngBills += e.getAmount(); }
-            else if (CostSide.HERD.equals(b.side())) { herd.add(line(e, b.group())); herdBills += e.getAmount(); }
+            else if (CostSide.HERD.equals(b.side())) {
+                // A marked bill counts as carried in, not as one of the month's own bills (same total).
+                if (markedIn.contains(e.getId())) { markedInAmount += e.getAmount(); continue; }
+                herd.add(line(e, b.group()));
+                herdBills += e.getAmount();
+            }
         }
-        double in = 0, out = 0;
+        double in = markedInAmount, out = 0;
         List<Map<String, Object>> carries = new ArrayList<>();
-        for (CarryForward c : carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month)) {
+        for (CarryForward c : carryList) {
+            if (c.isAlreadyInLedger()) {
+                // Never part of the earlier month's bills: shown in the month it came to only.
+                if (month.equals(c.getToMonth())) carries.add(carryView(c));
+                continue;
+            }
             if (month.equals(c.getToMonth())) in += c.getAmount();
             if (month.equals(c.getFromMonth())) out += c.getAmount();
             carries.add(carryView(c));
@@ -208,10 +224,47 @@ public class SettlementService {
         return sheet(month);
     }
 
+    /**
+     * Marks a bill of this month as the part of an earlier month's bill carried in (a bill split by hand).
+     * Body: expenseId, fromMonth (YYYY-MM, before this month), purpose. No total changes.
+     */
+    @Transactional
+    public Map<String, Object> carriedIn(String month, Map<String, Object> body) {
+        YearMonth to = parse(month);
+        notSettled(month);
+        Long expenseId = body.get("expenseId") instanceof Number n ? n.longValue() : null;
+        if (expenseId == null) throw new IllegalArgumentException("Choose the bill");
+        Expense bill = expenseRepository.findById(expenseId)
+                .orElseThrow(() -> new NoSuchElementException("Bill " + expenseId + " not found"));
+        if (bill.getDate() == null || !YearMonth.from(bill.getDate()).equals(to)) {
+            throw new IllegalArgumentException("The bill is not in " + month);
+        }
+        YearMonth from = parse(String.valueOf(body.get("fromMonth")));
+        if (!from.isBefore(to)) throw new IllegalArgumentException("Choose an earlier month");
+        boolean marked = carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month).stream()
+                .anyMatch(c -> c.isAlreadyInLedger() && expenseId.equals(c.getExpenseId()));
+        if (marked) throw new IllegalArgumentException("Already marked as carried in");
+
+        CarryForward c = new CarryForward();
+        c.setExpenseId(expenseId);
+        c.setSourceDate(bill.getDate());
+        String purpose = body.get("purpose") == null ? "" : body.get("purpose").toString().trim();
+        if (purpose.isEmpty()) purpose = trim(bill.getDescription());
+        c.setPurpose(purpose.length() > 300 ? purpose.substring(0, 300) : purpose);
+        c.setAmount((double) Math.round(bill.getAmount()));
+        c.setFromMonth(from.toString());
+        c.setToMonth(month);
+        c.setInLedger(true);
+        c.setCreatedAt(LocalDateTime.now());
+        c.setCreatedBy(currentUser());
+        carryRepository.save(c);
+        return sheet(month);
+    }
+
     @Transactional
     public Map<String, Object> deleteCarry(String month, Long id) {
         CarryForward c = carryRepository.findById(id).orElseThrow(() -> new NoSuchElementException("Not found"));
-        notSettled(c.getFromMonth());
+        if (!c.isAlreadyInLedger()) notSettled(c.getFromMonth());
         notSettled(c.getToMonth());
         carryRepository.delete(c);
         return sheet(month);
@@ -339,6 +392,7 @@ public class SettlementService {
         m.put("fromMonth", c.getFromMonth());
         m.put("toMonth", c.getToMonth());
         m.put("by", c.getCreatedBy());
+        m.put("inLedger", c.isAlreadyInLedger());
         return m;
     }
 

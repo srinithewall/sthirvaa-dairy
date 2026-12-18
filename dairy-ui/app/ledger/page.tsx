@@ -959,8 +959,9 @@ function LedgerPage() {
 
       {carryFor && partnerMonth && (
         <CarryDialog bill={carryFor} month={partnerMonth} busy={ps.busy} onClose={() => setCarryFor(null)}
-          onSave={async body => {
-            if (await ps.act(() => api.post(`/settlement/${partnerMonth}/carry`, body))) setCarryFor(null);
+          onSave={async (dir, body) => {
+            const path = dir === 'later' ? 'carry' : 'carried-in';
+            if (await ps.act(() => api.post(`/settlement/${partnerMonth}/${path}`, body))) setCarryFor(null);
             else showToast("Couldn't carry forward.", 'error');
           }} />
       )}

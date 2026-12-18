@@ -1089,8 +1089,9 @@ function LedgerPage() {
                       </label>
                     )}
                     <div className="flex-1" />
-                    <button type="button" onClick={() => setMoreOpen(o => !o)} aria-label="More" aria-expanded={moreOpen}
-                      className="p-2 rounded-lg text-text3 hover:text-brand">
+                    <button type="button" onClick={() => setMoreOpen(o => !o)} aria-label="Lactation or heifers" aria-expanded={moreOpen}
+                      title={feedInfo.herdSide === 'YOUNG' ? 'Heifers' : 'Lactation'}
+                      className={`p-2 rounded-lg border ${moreOpen ? 'border-brand text-brand' : 'border-border-custom text-text2'} hover:text-brand`}>
                       <ChevronDown size={16} className={`transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
                     </button>
                   </div>

@@ -45,6 +45,7 @@ public class ExpenseController {
     public ResponseEntity<Expense> updateExpense(@PathVariable Long id, @RequestBody Expense expense) {
         return expenseService.getExpenseById(id)
                 .map(existing -> {
+                    expenseService.checkOpen(existing.getDate());
                     expense.setId(id);
                     // An older screen (the live site) sends none of these: keep what the bill has.
                     if (expense.getFeedType() == null && expense.getQuantity() == null

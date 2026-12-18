@@ -62,31 +62,46 @@ public class SettlementService {
         return new Pay(profit, share, share - recovered, 0, recovered);
     }
 
+    /**
+     * A cattle bill of the month and where it goes: side HERD (lactation, shared), YOUNG (calves &
+     * heifers, the owner's), PARTNER (the partner's own pay, out of the share) or OUT (unaccounted).
+     */
+    public record Bill(Expense expense, String group, String side) {}
+
+    /** The month's cattle bills, each with its side. */
+    public List<Bill> bills(YearMonth ym) {
+        SalaryRule rule = partnerRule();
+        Staff partner = rule == null ? null : staffRepository.findById(rule.getStaffId()).orElse(null);
+        CostSide.Youth youth = CostSide.youth(CostSide.animals(herdRepository.findAll(), herdEventRepository.findAll()));
+        List<Bill> out = new ArrayList<>();
+        for (Expense e : expenseRepository.findByDateBetween(ym.atDay(1), ym.atEndOfMonth())) {
+            if (e.getAmount() == null || e.getDate() == null) continue;
+            if ("POULTRY".equals(e.getSegment()) || "Poultry".equalsIgnoreCase(trim(e.getCategory()))) continue;
+            String group = CostSide.group(e.getCategory());
+            boolean isYoung = CostSide.YOUNG.equals(CostSide.side(e, youth)) && !"DEATHS".equals(group);
+            String side = isYoung ? CostSide.YOUNG
+                    : e.isUnaccounted() ? "OUT"                     // paid outside the shared books
+                    : isPartnerPay(e, group, partner, rule) ? "PARTNER" : CostSide.HERD;
+            out.add(new Bill(e, group, side));
+        }
+        out.sort(Comparator.comparing((Bill b) -> b.expense().getDate()).thenComparing(b -> b.expense().getId()));
+        return out;
+    }
+
     public Map<String, Object> sheet(String month) {
         YearMonth ym = parse(month);
         SalaryRule rule = partnerRule();
         Staff partner = rule == null ? null : staffRepository.findById(rule.getStaffId()).orElse(null);
 
-        Map<Long, CostSide.Animal> animals = CostSide.animals(herdRepository.findAll(), herdEventRepository.findAll());
-        CostSide.Youth youth = CostSide.youth(animals);
         List<Map<String, Object>> herd = new ArrayList<>(), young = new ArrayList<>();
+        Map<Long, String> sides = new LinkedHashMap<>();
         double herdBills = 0, youngBills = 0;
-        for (Expense e : expenseRepository.findByDateBetween(ym.atDay(1), ym.atEndOfMonth())) {
-            if (e.getAmount() == null || e.getDate() == null) continue;
-            if ("POULTRY".equals(e.getSegment()) || "Poultry".equalsIgnoreCase(trim(e.getCategory()))) continue;
-            String group = CostSide.group(e.getCategory());
-            String side = CostSide.side(e, youth);
-            boolean isYoung = CostSide.YOUNG.equals(side) && !"DEATHS".equals(group);
-            if (e.isUnaccounted() && !isYoung) continue;          // paid outside the shared books
-            if (!isYoung && isPartnerPay(e, group, partner, rule)) continue;
-            Map<String, Object> line = line(e, group);
-            if (isYoung) { young.add(line); youngBills += e.getAmount(); }
-            else { herd.add(line); herdBills += e.getAmount(); }
+        for (Bill b : bills(ym)) {
+            Expense e = b.expense();
+            sides.put(e.getId(), b.side());
+            if (CostSide.YOUNG.equals(b.side())) { young.add(line(e, b.group())); youngBills += e.getAmount(); }
+            else if (CostSide.HERD.equals(b.side())) { herd.add(line(e, b.group())); herdBills += e.getAmount(); }
         }
-        Comparator<Map<String, Object>> byDate = Comparator.comparing(m -> m.get("date").toString());
-        herd.sort(byDate);
-        young.sort(byDate);
-
         double in = 0, out = 0;
         List<Map<String, Object>> carries = new ArrayList<>();
         for (CarryForward c : carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month)) {
@@ -118,6 +133,7 @@ public class SettlementService {
         o.put("minimum", minimum);
         o.put("milk", Math.round(milk));
         o.put("herd", herd);
+        o.put("sides", sides);
         o.put("herdBills", Math.round(herdBills));
         o.put("carriedIn", Math.round(in));
         o.put("carriedOut", Math.round(out));
@@ -133,7 +149,11 @@ public class SettlementService {
         o.put("topUps", topUps(settled));
         if (lock != null) {
             // Locked: the agreed figures, whatever has changed in the ledger since.
-            o.put("settled", Map.of("at", lock.getSettledAt().toString(), "by", lock.getSettledBy() == null ? "" : lock.getSettledBy()));
+            Map<String, Object> st = new LinkedHashMap<>();
+            st.put("at", lock.getSettledAt().toString());
+            st.put("by", lock.getSettledBy() == null ? "" : lock.getSettledBy());
+            st.put("notes", lock.getNotes());
+            o.put("settled", st);
             o.put("milk", Math.round(nz(lock.getMilk())));
             o.put("herdBills", Math.round(nz(lock.getHerdBills())));
             o.put("carriedIn", Math.round(nz(lock.getCarriedIn())));
@@ -198,7 +218,7 @@ public class SettlementService {
     }
 
     @Transactional
-    public Map<String, Object> settle(String month) {
+    public Map<String, Object> settle(String month, String notes) {
         parse(month);
         notSettled(month);
         Map<String, Object> s = sheet(month);
@@ -220,8 +240,28 @@ public class SettlementService {
         m.setYoung(num(s.get("youngBills")));
         m.setSettledAt(LocalDateTime.now());
         m.setSettledBy(currentUser());
+        String n = notes == null ? null : notes.trim();
+        m.setNotes(n == null || n.isEmpty() ? null : n.length() > 2000 ? n.substring(0, 2000) : n);
         settlementRepository.save(m);
         return sheet(month);
+    }
+
+    /** Is the month locked by its monthly meeting? */
+    public boolean isLocked(YearMonth ym) {
+        return settlementRepository.findByMonth(ym.toString()).isPresent();
+    }
+
+    /** The pay a month carries: the agreed pay once settled, else the minimum (the partner's floor). */
+    public double payFor(YearMonth ym) {
+        MonthSettlement s = settlementRepository.findByMonth(ym.toString()).orElse(null);
+        if (s != null) return nz(s.getPay());
+        SalaryRule rule = partnerRule();
+        return rule != null && rule.getAuditAmount() != null ? rule.getAuditAmount() : 0;
+    }
+
+    /** Carry-forwards into or out of a month. */
+    public List<CarryForward> carries(YearMonth ym) {
+        return carryRepository.findByFromMonthOrToMonthOrderByIdAsc(ym.toString(), ym.toString());
     }
 
     /** Only the latest settled month: later months' top-ups depend on it. */
@@ -229,7 +269,7 @@ public class SettlementService {
     public Map<String, Object> reopen(String month) {
         List<MonthSettlement> all = settlementRepository.findAllByOrderByMonthAsc();
         if (all.isEmpty() || !all.get(all.size() - 1).getMonth().equals(month)) {
-            throw new IllegalArgumentException("Only the latest settled month can be reopened");
+            throw new IllegalArgumentException("Only the latest locked month can be unlocked");
         }
         settlementRepository.delete(all.get(all.size() - 1));
         return sheet(month);
@@ -304,7 +344,7 @@ public class SettlementService {
 
     private void notSettled(String month) {
         if (settlementRepository.findByMonth(month).isPresent()) {
-            throw new IllegalArgumentException(month + " is settled. Reopen it first.");
+            throw new IllegalArgumentException(month + " is locked (monthly meeting held). An admin can unlock it.");
         }
     }
 

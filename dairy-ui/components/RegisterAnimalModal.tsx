@@ -346,7 +346,7 @@ export default function RegisterAnimalModal({
         ? await api.put(`/herds/${herdToEdit.id}`, payload)
         : await api.post('/herds', payload);
 
-      // A new batch's purchase cost goes into the Digital Ledger as a Poultry expense.
+      // A new batch's purchase cost goes into the Ledger as a Poultry expense.
       if (!herdToEdit && poultryTotal > 0) {
         try {
           const cats = (await api.get('/categories')).data || [];
@@ -630,7 +630,7 @@ export default function RegisterAnimalModal({
               </Field>
               {!herdToEdit && poultryTotal > 0 && (
                 <p className="col-span-1 sm:col-span-2 text-[11px] text-text3 -mt-1">
-                  ₹{poultryTotal.toLocaleString('en-IN')} will be added to the Digital Ledger as a Poultry expense.
+                  ₹{poultryTotal.toLocaleString('en-IN')} will be added to the Ledger as a Poultry expense.
                 </p>
               )}
             </div>

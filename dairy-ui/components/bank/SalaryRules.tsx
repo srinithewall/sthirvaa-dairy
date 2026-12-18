@@ -30,7 +30,7 @@ const label = 'block text-[11px] font-black text-text3 uppercase tracking-widest
 
 /**
  * Salary per employee: a fixed amount, or (dynamic) a share of the dairy's profit for the month,
- * Est. Income (cattle income booked in the app, as on the Digital Ledger) minus cattle expenses. An advance comes off in monthly cuts,
+ * Est. Income (cattle income booked in the app, as on the Ledger) minus cattle expenses. An advance comes off in monthly cuts,
  * equal to start with and each month changeable (AdvanceModal).
  */
 export default function SalaryRules({ onSaved, onError }: { onSaved: (message: string) => void; onError: (message: string) => void }) {
@@ -268,7 +268,7 @@ function SalaryRuleModal({ rule, staff, onClose, onSaved, onError }: {
               <input type="number" min="1" max="100" value={share} onChange={e => setShare(e.target.value)} className={input} />
               <p className="text-[11px] text-text3 mt-1">
                 (Est. Income − Expenses) × {share || 0}%. Est. Income is the month&apos;s cattle income booked in the app (milk
-                sales at the AMCS rate and other income), as on the Digital Ledger; expenses are its cattle expenses there,
+                sales at the AMCS rate and other income), as on the Ledger; expenses are its cattle expenses there,
                 unaccounted ones left out. A loss month gives no share.
               </p>
             </div>

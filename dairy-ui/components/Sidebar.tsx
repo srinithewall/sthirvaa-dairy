@@ -41,7 +41,7 @@ const sidebarItems: SidebarSection[] = [
   { group: 'Business', items: [
     // Opens the shop's New Bill (used most); the Shop | Farm toggle switches to farm inventory.
     { name: 'Inventory', icon: Package, path: '/store/billing', also: ['/store', '/inventory'], module: 'INVENTORY' },
-    { name: 'Digital Ledger', icon: FileText, path: '/ledger', module: 'LEDGER' },
+    { name: 'Ledger', icon: FileText, path: '/ledger', module: 'LEDGER' },
     { name: 'Bank Account', icon: Landmark, path: '/bank', module: 'BANK' },
     { name: 'Sales', icon: ShoppingCart, path: '/sales', module: 'SALES' }
   ]},

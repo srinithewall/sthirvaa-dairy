@@ -10,23 +10,19 @@ import { Card, Kpi, KpiRow } from '@/components/efficiency/ui';
 import ReproductionTab from '@/components/efficiency/ReproductionTab';
 import MilkTargetTab from '@/components/efficiency/MilkTargetTab';
 import LactationTab from '@/components/efficiency/LactationTab';
-import ExpensesTab from '@/components/efficiency/ExpensesTab';
-import CostTrackerTab from '@/components/efficiency/CostTrackerTab';
-import BreakevenTab from '@/components/efficiency/BreakevenTab';
-import SettleTab from '@/components/efficiency/SettleTab';
+import CostTab from '@/components/efficiency/CostTab';
 import EmpReport from '@/components/EmpReport';
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
-  { key: 'breakeven', label: 'Breakeven' },
-  { key: 'settle', label: 'Settle' },
+  { key: 'cost', label: 'Cost' },
   { key: 'reproduction', label: 'Reproduction' },
   { key: 'milk', label: 'Milk target' },
   { key: 'lactation', label: 'Lactation' },
   { key: 'emp', label: 'Milk forecast (EMP)' },
-  { key: 'expenses', label: 'Expenses' },
-  { key: 'costs', label: 'Cost tracker' },
 ] as const;
+/** Old links land on the Cost tab, which took their place. */
+const OLD_TABS: Record<string, string> = { breakeven: 'cost', settle: 'cost', costs: 'cost', expenses: 'cost' };
 type TabKey = typeof TABS[number]['key'];
 
 function Overview({ report, expenseTotal }: { report: EffReport; expenseTotal: number | null }) {
@@ -97,7 +93,8 @@ function Overview({ report, expenseTotal }: { report: EffReport; expenseTotal: n
 function EfficiencyPage() {
   const router = useRouter();
   const params = useSearchParams();
-  const tab: TabKey = (TABS.find(t => t.key === params.get('tab'))?.key) ?? 'overview';
+  const asked = params.get('tab') ?? '';
+  const tab: TabKey = (TABS.find(t => t.key === (OLD_TABS[asked] ?? asked))?.key) ?? 'overview';
   const [report, setReport] = useState<EffReport | null>(null);
   const [expenseTotal, setExpenseTotal] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -135,12 +132,9 @@ function EfficiencyPage() {
           ))}
         </div>
 
-        {/* The milk forecast, expenses, the cost tracker, breakeven and settle load their own data. */}
+        {/* The milk forecast and the Cost tab load their own data. */}
         {tab === 'emp' ? <EmpReport />
-          : tab === 'expenses' ? <ExpensesTab />
-          : tab === 'costs' ? <CostTrackerTab />
-          : tab === 'breakeven' ? <BreakevenTab />
-          : tab === 'settle' ? <SettleTab />
+          : tab === 'cost' ? <CostTab />
           : error ? <div className="py-16 text-center text-danger text-[13px]">{error}</div>
           : !report ? <div className="py-16 text-center text-text3 text-[13px]">Loading…</div>
           : tab === 'reproduction' ? <ReproductionTab report={report} />

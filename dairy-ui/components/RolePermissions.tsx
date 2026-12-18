@@ -28,7 +28,7 @@ const MODULE_INFO: Record<string, { name: string; hint: string }> = {
   SHOP: { name: 'Shop', hint: 'Feed store billing and stock' },
   ORDERS: { name: 'Orders', hint: 'Customer orders and subscriptions' },
   SALES: { name: 'Sales', hint: 'Sales records' },
-  LEDGER: { name: 'Digital Ledger', hint: 'Expenses and income' },
+  LEDGER: { name: 'Ledger', hint: 'Expenses and income' },
   BANK: { name: 'Bank Account', hint: 'Kotak statement, mapping and the sales/purchase report' },
   FINANCE: { name: 'Finance', hint: 'Financial summaries' },
   STAFF: { name: 'Staff Management', hint: 'Team directory' },

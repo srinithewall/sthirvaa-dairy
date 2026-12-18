@@ -4,10 +4,11 @@ import React, { useEffect, useState, Suspense } from 'react';
 import AppLayout from '@/components/AppLayout';
 import api from '@/lib/api';
 import { useSearchParams } from 'next/navigation';
-import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell, BarChart3, StickyNote, Paperclip } from 'lucide-react';
+import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell, BarChart3, StickyNote, Paperclip, ArrowRight, Lock } from 'lucide-react';
 import { useNotification } from '@/components/NotificationContext';
 import Link from 'next/link';
 import ExpenseAttachmentsModal, { ATTACHMENT_ACCEPT, checkFiles, uploadExpenseAttachment } from '@/components/ExpenseAttachments';
+import PartnerAccounts, { CarryDialog, MeetingReminder, usePartnerSheet } from '@/components/ledger/PartnerAccounts';
 import ExpenseFeedFields, { EMPTY_FEED_INFO, FeedInfo, feedInfoOf, feedPayload, feedTypeLabel, isFeedCategory, unitLabel } from '@/components/ExpenseFeedFields';
 
 interface Category {
@@ -95,6 +96,8 @@ function LedgerPage() {
   const [paidBy, setPaidBy] = useState<string>('');
   const [unaccounted, setUnaccounted] = useState(false);
   const [feedInfo, setFeedInfo] = useState<FeedInfo>(EMPTY_FEED_INFO);
+  const [sideFilter, setSideFilter] = useState<'ALL' | 'HERD' | 'YOUNG'>('ALL');
+  const [carryFor, setCarryFor] = useState<Transaction | null>(null);
   // Off: the regular entries. On: only the unaccounted expenses (they never count in totals).
   const [showUnaccounted, setShowUnaccounted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -277,8 +280,21 @@ function LedgerPage() {
   })();
   // Amount sorts keep the date order for equal amounts (Array.sort is stable). A milk month sorts by
   // the amount it shows, the money received.
-  const listed: Transaction[] = sortBy === 'DATE' ? listedByDate
+  const listedAll: Transaction[] = sortBy === 'DATE' ? listedByDate
     : [...listedByDate].sort((a, b) => sortBy === 'AMOUNT_DESC' ? b.amount - a.amount : a.amount - b.amount);
+
+  // Partner accounts for the month in view (cattle only): each bill's side, carry-forwards, the meeting lock.
+  const partnerMonth = filterMonth !== 'ALL' && segmentFilter !== 'POULTRY' ? filterMonth : null;
+  const ps = usePartnerSheet(partnerMonth, history);
+  const sides = ps.sheet?.sides ?? {};
+  const monthLocked = !!ps.sheet?.settled;
+  const sideOf = (h: Transaction) => (h.type === 'EXPENSE' ? sides[String(h.id)] : undefined);
+  // Lactation / Heifers: that side's bills of the month (unaccounted young-stock bills too).
+  const listed: Transaction[] = sideFilter === 'ALL' || !ps.sheet ? listedAll
+    : history.filter(h => h.type === 'EXPENSE' && inMonthAndCategory(h)
+        && (sideFilter === 'YOUNG' ? sideOf(h) === 'YOUNG' : sideOf(h) === 'HERD' || sideOf(h) === 'PARTNER'))
+      .sort((a, b) => sortBy === 'AMOUNT_DESC' ? b.amount - a.amount : sortBy === 'AMOUNT_ASC' ? a.amount - b.amount
+        : new Date(b.date).getTime() - new Date(a.date).getTime());
 
   // Paid-by summary (respects the month filter, independent of the category filter)
   const paidByEntries = history.filter(h =>
@@ -500,7 +516,7 @@ function LedgerPage() {
         <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 gap-4">
           <div className="relative">
             <h1 className="text-2xl font-black text-text tracking-tight uppercase flex items-center gap-3">
-              Digital Ledger
+              Ledger
               {overdueReminders.length > 0 && (
                 <button type="button" onClick={() => setShowReminders(v => !v)}
                   aria-label={`${overdueReminders.length} overdue staff payments`} title="Overdue staff payments"
@@ -561,7 +577,7 @@ function LedgerPage() {
             </button>
           </div>
           {/* Cost tracker report: top right of the header (pinned to the corner on phones) */}
-          <Link href="/efficiency?tab=costs" title="Cost tracker (now under Efficiency)" aria-label="Cost tracker, under Efficiency"
+          <Link href="/efficiency?tab=cost" title="Cost (Efficiency)" aria-label="Cost, under Efficiency"
             className="absolute top-0 right-0 sm:static w-11 h-11 bg-white rounded-xl border border-border-custom shadow-sm inline-flex items-center justify-center text-brand hover:bg-surface2">
             <BarChart3 size={18} />
           </Link>
@@ -656,6 +672,9 @@ function LedgerPage() {
             </div>
           )}
         </div>
+
+        {segmentFilter !== 'POULTRY' && <MeetingReminder onOpen={m => { setFilterMonth(m); setActiveTab('EXPENSE'); }} />}
+        {partnerMonth && <PartnerAccounts ps={ps} isAdmin={isAdmin} />}
 
         {/* Paid By Settlement Summary */}
         {/* Everyone still owed money */}
@@ -783,7 +802,15 @@ function LedgerPage() {
             <h3 className="text-[13px] font-black flex items-center gap-2 text-text uppercase tracking-widest">
               <History size={16} className="text-brand" /> Recent Transactions
             </h3>
-            <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
+            {ps.sheet && activeTab === 'EXPENSE' && (
+              <div className="flex rounded-lg border border-border-custom overflow-hidden" role="group" aria-label="Side">
+                {([['ALL', 'All'], ['HERD', 'Lactation'], ['YOUNG', 'Heifers']] as const).map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setSideFilter(k)}
+                    className={`px-2.5 py-1.5 text-[11px] font-black ${sideFilter === k ? 'bg-[#1b4332] text-white' : 'bg-white text-text2'}`}>{label}</button>
+                ))}
+              </div>
+            )}
             <select value={sortBy} onChange={e => setSortBy(e.target.value as typeof sortBy)} aria-label="Sort transactions"
               className="bg-white border border-border-custom text-text2 text-[12px] font-bold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand/30">
               <option value="DATE">Newest first</option>
@@ -857,9 +884,12 @@ function LedgerPage() {
                           {feedTypeLabel(item.feedType)}{item.quantity ? ` · ${item.quantity} ${unitLabel(item.unit)}` : ''}
                         </span>
                       )}
-                      {item.herdSide === 'YOUNG' && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface2 text-text2">Calves &amp; heifers</span>
+                      {(sideOf(item) === 'YOUNG' || sideOf(item) === 'HERD' || sideOf(item) === 'PARTNER') && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${sideOf(item) === 'YOUNG' ? 'bg-amber-400/15 text-amber-800' : 'bg-brand/10 text-brand'}`}>
+                          {sideOf(item) === 'YOUNG' ? 'Heifers' : 'Lactation'}
+                        </span>
                       )}
+                      {item.type === 'EXPENSE' && monthLocked && <Lock size={11} className="text-text3" aria-label="Locked" />}
                       {item.unaccounted && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-400/15 text-amber-700"
                           title="Not taken off the profit when salaries are worked out">
@@ -883,6 +913,12 @@ function LedgerPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                    {sideOf(item) === 'HERD' && !monthLocked && (
+                      <button type="button" onClick={() => setCarryFor(item)} aria-label="Carry forward" title="Carry forward"
+                        className="p-2 bg-surface2 sm:bg-transparent hover:bg-white rounded-lg text-text3 hover:text-brand transition-colors">
+                        <ArrowRight size={16} />
+                      </button>
+                    )}
                     <button 
                       onClick={() => {
                         setEditingTransaction(item);
@@ -913,6 +949,14 @@ function LedgerPage() {
           </div>
         </div>
       </div>
+
+      {carryFor && partnerMonth && (
+        <CarryDialog bill={carryFor} month={partnerMonth} busy={ps.busy} onClose={() => setCarryFor(null)}
+          onSave={async body => {
+            if (await ps.act(() => api.post(`/settlement/${partnerMonth}/carry`, body))) setCarryFor(null);
+            else showToast("Couldn't carry forward.", 'error');
+          }} />
+      )}
 
       {/* Entry Modal */}
       {(selectedCategory || editingTransaction) && (

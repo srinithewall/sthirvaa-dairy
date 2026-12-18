@@ -33,14 +33,17 @@ public class SettlementController {
         return settlementService.deleteCarry(month, id);
     }
 
+    /** The monthly meeting is held: tick with notes; locks the month's expenses and carry-forwards. Body: {notes}. */
     @PostMapping("/{month}/settle")
     @PreAuthorize("@ss.can('LEDGER', 'EDIT')")
-    public Map<String, Object> settle(@PathVariable String month) {
-        return settlementService.settle(month);
+    public Map<String, Object> settle(@PathVariable String month, @RequestBody(required = false) Map<String, Object> body) {
+        Object notes = body == null ? null : body.get("notes");
+        return settlementService.settle(month, notes == null ? null : notes.toString());
     }
 
+    /** Unlock: admin only. */
     @DeleteMapping("/{month}/settle")
-    @PreAuthorize("@ss.can('LEDGER', 'EDIT')")
+    @PreAuthorize("hasRole('ADMIN')")
     public Map<String, Object> reopen(@PathVariable String month) {
         return settlementService.reopen(month);
     }

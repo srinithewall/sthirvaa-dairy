@@ -15,7 +15,7 @@ const stamp = (s?: string | null) => s
   ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
 /**
- * A month's auditor package: cash expenses come in from the Digital Ledger by themselves and can be
+ * A month's auditor package: cash expenses come in from the Ledger by themselves and can be
  * removed or added; the rest is worked out from the books. Download builds the merged PDF in the
  * agreed order and keeps a copy with the package.
  */
@@ -308,7 +308,7 @@ export default function AuditPackage({ month }: { month: string }) {
             </button>
             {purchasesOpen && <>
             <div className="px-3 sm:px-4 pb-3 flex gap-2 border-b border-border-custom">
-              <button onClick={refresh} disabled={!!busy} title="Add new manual expenses from the Digital Ledger"
+              <button onClick={refresh} disabled={!!busy} title="Add new manual expenses from the Ledger"
                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-border-custom text-text2 text-[12px] font-black disabled:opacity-40">
                 <RefreshCw size={14} className={busy === 'refresh' ? 'animate-spin' : ''} /> CHECK LEDGER
               </button>
@@ -585,7 +585,7 @@ function AddExpenseModal({ view, onClose, onAdd }: {
                 <input value={paidBy} onChange={e => setPaidBy(e.target.value)}
                   className="mt-1 w-full border border-border-custom rounded-lg px-2 py-2 text-[13px] text-text normal-case" />
               </label>
-              <p className="text-[11px] text-text3">Added to this package only; the Digital Ledger is not changed.</p>
+              <p className="text-[11px] text-text3">Added to this package only; the Ledger is not changed.</p>
               <button disabled={saving || !amount || Number(amount) <= 0 || !category.trim()}
                 onClick={() => add({ date, category, description, amount: Number(amount), paidBy })}
                 className="w-full py-3 rounded-lg bg-brand text-white font-black disabled:opacity-40">

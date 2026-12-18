@@ -21,6 +21,15 @@ public class BreakevenController {
         return breakevenService.report(Math.min(36, Math.max(1, months)));
     }
 
+    @Autowired
+    private com.dairy.service.CostReportService costReportService;
+
+    /** The Cost tab for a month (YYYY-MM): breakeven crosser, cost movement, each cow's litres. */
+    @GetMapping("/cost/{month}")
+    public Map<String, Object> cost(@PathVariable String month) {
+        return costReportService.report(month, java.time.LocalDate.now());
+    }
+
     /** Replaces the milestones: [{name, kind: PROFIT|LITRES, target, note, legal}]. */
     @PutMapping("/milestones")
     @PreAuthorize("@ss.can('LEDGER', 'EDIT')")

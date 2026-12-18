@@ -50,4 +50,8 @@ public class MonthSettlement {
 
     @Column(name = "settled_by")
     private String settledBy;
+
+    /** The monthly meeting's notes. */
+    @Column(length = 2000)
+    private String notes;
 }

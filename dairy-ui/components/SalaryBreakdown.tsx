@@ -20,7 +20,7 @@ interface ExpenseLine {
 
 interface SalaryMonth {
   month: string;
-  /** Cattle income booked in the app for the month, as the Digital Ledger's Est. Income card. */
+  /** Cattle income booked in the app for the month, as the Ledger's Est. Income card. */
   estIncome: number;
   expenses: number;
   expenseLines: ExpenseLine[];
@@ -124,7 +124,7 @@ export default function SalaryBreakdown({ staffId, onClose }: { staffId: number;
             <MonthCards data={data} month={cardMonth} onMonth={setCardMonth} />
             {data.months.map(m => <MonthCard key={m.month} m={m} data={data} onShowExpenses={() => setExpensesOf(m)} />)}
             <p className="text-[11px] text-text3 px-1 pb-1 leading-relaxed">
-              From the farm&apos;s records: Est. Income (cattle income booked in the app, as on the Digital Ledger) and the
+              From the farm&apos;s records: Est. Income (cattle income booked in the app, as on the Ledger) and the
                 cattle expenses there (poultry and unaccounted ones left out).
                 {' '}A month&apos;s salary is paid early the next month; the advance cut comes off that payment.
               {data.bankName ? ` Paid by bank: transfers booked as salary to ${data.bankName}.` : ' Set their bank name on the salary rule (Bank → Rules) to see bank payments.'}

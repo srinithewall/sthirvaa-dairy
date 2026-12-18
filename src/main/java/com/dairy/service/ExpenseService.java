@@ -33,12 +33,26 @@ public class ExpenseService {
         return expenseRepository.findById(id);
     }
 
+    @Autowired
+    private com.dairy.repo.bank.MonthSettlementRepository settlementRepository;
+
+    /** A month whose monthly meeting is ticked is locked: no bill can be added, changed or removed in it. */
+    public void checkOpen(LocalDate date) {
+        if (date == null) return;
+        String m = java.time.YearMonth.from(date).toString();
+        if (settlementRepository.findByMonth(m).isPresent()) {
+            throw new IllegalArgumentException(m + " is locked (monthly meeting held). An admin can unlock it.");
+        }
+    }
+
     public Expense saveExpense(Expense expense) {
+        checkOpen(expense.getDate());
         CostSide.clean(expense);
         return expenseRepository.save(expense);
     }
 
     public void deleteExpense(Long id) {
+        expenseRepository.findById(id).ifPresent(e -> checkOpen(e.getDate()));
         attachmentRepository.deleteByExpenseId(id);
         expenseRepository.deleteById(id);
     }

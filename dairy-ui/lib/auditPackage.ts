@@ -15,7 +15,7 @@ export interface CashExpense {
   /** Entered by hand in the app: someone ticks it as checked before the package goes out. */
   reviewed: boolean;
   reviewedBy?: string | null;
-  /** Changed in the package; the Digital Ledger entry is left as it was. */
+  /** Changed in the package; the Ledger entry is left as it was. */
   edited: boolean;
   /** A bank line now pays this ledger expense: keeping it would count it twice. */
   paidThroughBank: boolean;

@@ -57,7 +57,7 @@ function EntryList({ items, className = 'bg-surface2' }: { items: CostEntry[]; c
         </div>
       ))}
       {items.length > DRILL_LIMIT && (
-        <div className="text-text3 py-1">and {items.length - DRILL_LIMIT} smaller entries — see the Digital Ledger</div>
+        <div className="text-text3 py-1">and {items.length - DRILL_LIMIT} smaller entries — see the Ledger</div>
       )}
     </div>
   );

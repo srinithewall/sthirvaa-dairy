@@ -13,7 +13,7 @@ const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
 const monthName = (m: string) => new Date(`${m}-01`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
 /**
- * The cost tracker that used to open from the Digital Ledger: six months of expense against income
+ * The cost tracker that used to open from the Ledger: six months of expense against income
  * and the month's top expense categories. Same data and rules as the ledger (segment, unaccounted).
  */
 export default function CostTrackerTab() {

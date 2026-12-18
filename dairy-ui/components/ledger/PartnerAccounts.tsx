@@ -1,0 +1,249 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowRight, Check, Lock, Trash2, Unlock, X } from 'lucide-react';
+import api from '@/lib/api';
+
+/** The partner accounts for one month (see SettlementService): sides, carry-forwards, pay, meeting lock. */
+export interface Bill { id: number; date: string; category: string; description?: string | null; amount: number; group: string; feedType?: string | null }
+export interface Carry { id: number; expenseId?: number | null; sourceDate?: string | null; purpose?: string | null; amount: number; fromMonth: string; toMonth: string }
+export interface Sheet {
+  month: string; partner: string | null; sharePercent: number; minimum: number;
+  milk: number; herd: Bill[]; herdBills: number; carriedIn: number; carriedOut: number;
+  profit: number; share: number; topUpAdded: number; topUpRecovered: number; pay: number; owedBefore: number;
+  young: Bill[]; youngBills: number; carries: Carry[]; topUps: { month: string; amount: number; recovered: number }[];
+  /** expense id → HERD (lactation), YOUNG (heifers & calves), PARTNER (partner's own pay) or OUT (unaccounted). */
+  sides: Record<string, string>;
+  settled: { at: string; by: string; notes?: string | null } | null; canReopen: boolean;
+}
+
+const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+export const shiftMonth = (m: string, d: number) => {
+  const [y, mo] = m.split('-').map(Number);
+  const t = new Date(y, mo - 1 + d, 1);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`;
+};
+const monthName = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+/** Loads the sheet for a month (null for "All time"), again whenever `refresh` changes. */
+export function usePartnerSheet(month: string | null, refresh: unknown) {
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const load = useCallback(() => {
+    if (!month) { setSheet(null); return; }
+    api.get(`/settlement/${month}`).then(r => setSheet(r.data)).catch(() => setSheet(null));
+  }, [month]);
+  useEffect(() => { load(); }, [load, refresh]);
+  const act = async (fn: () => Promise<{ data: Sheet }>) => {
+    setBusy(true);
+    setErr('');
+    try { setSheet((await fn()).data); return true; }
+    catch (e: any) { setErr(e?.response?.data?.message || "Couldn't save."); return false; }
+    finally { setBusy(false); }
+  };
+  return { sheet, busy, err, act, reload: load };
+}
+export type PartnerSheet = ReturnType<typeof usePartnerSheet>;
+
+/** From the 6th, a reminder while last month's meeting isn't ticked. */
+export function MeetingReminder({ onOpen }: { onOpen: (m: string) => void }) {
+  const [due, setDue] = useState<string | null>(null);
+  useEffect(() => {
+    if (new Date().getDate() < 6) return;
+    const last = shiftMonth(thisMonth(), -1);
+    api.get(`/settlement/${last}`).then(r => setDue(r.data.settled ? null : last)).catch(() => setDue(null));
+  }, []);
+  if (!due) return null;
+  return (
+    <button type="button" onClick={() => onOpen(due)}
+      className="w-full mb-4 px-4 py-3 rounded-radius-custom-lg border border-amber-400/40 bg-amber-400/10 text-left flex items-center justify-between gap-3">
+      <span className="text-[13px] font-black text-amber-800">Monthly meeting · {monthName(due)}</span>
+      <ArrowRight size={16} className="text-amber-800" />
+    </button>
+  );
+}
+
+/** Strip, carry-forwards, salary and meeting tick for the month in view. */
+export default function PartnerAccounts({ ps, isAdmin }: { ps: PartnerSheet; isAdmin: boolean }) {
+  const { sheet, busy, err, act } = ps;
+  const [showPay, setShowPay] = useState(false);
+  const [tick, setTick] = useState(false);
+  const [notes, setNotes] = useState('');
+  useEffect(() => { setTick(false); setNotes(''); }, [sheet?.month]);
+  if (!sheet) return null;
+  const m = sheet.month;
+  const locked = !!sheet.settled;
+  const carriedIn = sheet.carries.filter(c => c.toMonth === m);
+  const carriedOut = sheet.carries.filter(c => c.fromMonth === m);
+
+  return (
+    <div className="bg-white rounded-radius-custom-lg border border-border-custom shadow-sm mb-4 overflow-hidden">
+      {/* Lactation (shared) | Heifers & calves (owner) */}
+      <div className="grid grid-cols-2 divide-x divide-border-custom">
+        <div className="p-4">
+          <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Lactation</div>
+          <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut + sheet.carriedIn)}</div>
+        </div>
+        <div className="p-4">
+          <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Heifers &amp; calves</div>
+          <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.youngBills)}</div>
+        </div>
+      </div>
+
+      {/* Carried in and out */}
+      {(carriedIn.length > 0 || carriedOut.length > 0) && (
+        <div className="border-t border-border-custom px-4 py-2">
+          {[...carriedIn.map(c => ({ c, dir: 'in' as const })), ...carriedOut.map(c => ({ c, dir: 'out' as const }))].map(({ c, dir }) => (
+            <div key={`${dir}${c.id}`} className="flex items-center gap-2 py-1.5 text-[12px] font-bold text-text">
+              <span className={`w-6 text-center font-black ${dir === 'in' ? 'text-danger' : 'text-brand'}`}>{dir === 'in' ? '+' : '−'}</span>
+              <div className="flex-1 min-w-0">
+                <div className="truncate">{c.purpose || '—'}</div>
+                <div className="text-[11px] text-text3">{c.sourceDate ?? ''} · {monthName(c.fromMonth)} → {monthName(c.toMonth)}</div>
+              </div>
+              <span className="tabular-nums">{rupees(c.amount)}</span>
+              {!locked && dir === 'out' && (
+                <button type="button" aria-label="Remove carry-forward" disabled={busy}
+                  onClick={() => act(() => api.delete(`/settlement/${m}/carry/${c.id}`))} className="p-1 text-text3 hover:text-danger">
+                  <Trash2 size={13} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Salary + meeting */}
+      <div className="border-t border-border-custom p-3 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setShowPay(true)}
+          className="px-3 py-2 rounded-lg border border-border-custom text-[12px] font-black text-text hover:border-brand">
+          Salary this month · {rupees(sheet.pay)}
+        </button>
+        <div className="flex-1" />
+        {locked ? (
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-black text-brand"><Lock size={13} /> Meeting held</span>
+            {isAdmin && sheet.canReopen && (
+              <button type="button" disabled={busy} onClick={() => act(() => api.delete(`/settlement/${m}/settle`))}
+                className="px-2.5 py-1.5 rounded-lg border border-border-custom text-[12px] font-bold text-text2 inline-flex items-center gap-1">
+                <Unlock size={13} /> Unlock
+              </button>
+            )}
+          </div>
+        ) : (
+          <label className="inline-flex items-center gap-2 text-[12px] font-black text-text cursor-pointer">
+            <input type="checkbox" checked={tick} onChange={e => setTick(e.target.checked)} className="w-4 h-4 accent-[#1b4332]" />
+            Monthly meeting held
+          </label>
+        )}
+      </div>
+      {locked && sheet.settled?.notes && (
+        <div className="px-4 pb-3 text-[12px] font-bold text-text2 whitespace-pre-wrap">{sheet.settled.notes}</div>
+      )}
+      {locked && (
+        <div className="px-4 pb-3 text-[11px] font-bold text-text3">
+          {sheet.settled!.by} · {new Date(sheet.settled!.at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+        </div>
+      )}
+      {!locked && tick && (
+        <div className="px-3 pb-3 space-y-2">
+          <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Notes" aria-label="Meeting notes"
+            className="w-full bg-surface2 border border-border-custom rounded-lg px-3 py-2 text-[13px] text-text" />
+          <button type="button" disabled={busy} onClick={() => act(() => api.post(`/settlement/${m}/settle`, { notes }))}
+            className="w-full py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">
+            <Lock size={14} /> Lock {monthName(m)}
+          </button>
+        </div>
+      )}
+      {err && <div className="px-4 pb-3 text-[12px] font-bold text-danger">{err}</div>}
+
+      {showPay && <PayModal sheet={sheet} onClose={() => setShowPay(false)} />}
+    </div>
+  );
+}
+
+/** The partner's pay step by step, and the carry-forwards still open. */
+function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
+  const lact = sheet.herdBills;
+  const Step = ({ label, value, strong, sign }: { label: string; value: number; strong?: boolean; sign?: string }) => (
+    <div className={`flex items-baseline justify-between py-1.5 ${strong ? 'text-[16px] font-black' : 'text-[14px] font-bold'} text-text`}>
+      <span>{label}</span><span className="tabular-nums">{sign ?? ''}{rupees(value)}</span>
+    </div>
+  );
+  const open = sheet.carries.filter(c => c.toMonth > sheet.month || c.fromMonth === sheet.month);
+  const topUps = sheet.topUps.filter(t => t.amount > t.recovered);
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <div className="bg-white w-full max-w-sm rounded-[20px] p-5" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-2">
+          <div className="text-[15px] font-black text-text">{sheet.partner ?? 'Partner'} · {monthName(sheet.month)}</div>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-text3"><X size={18} /></button>
+        </div>
+        <Step label="Milk money" value={sheet.milk} />
+        <Step label="Lactation costs" value={lact} sign="− " />
+        {sheet.carriedIn > 0 && <Step label="Carried in" value={sheet.carriedIn} sign="− " />}
+        {sheet.carriedOut > 0 && <Step label="Carried out" value={sheet.carriedOut} sign="+ " />}
+        <div className="border-t-2 border-text" />
+        <Step label="Profit" value={sheet.profit} strong />
+        <Step label={`× ${Math.round(sheet.sharePercent)}%`} value={sheet.share} />
+        {sheet.minimum > 0 && <Step label="Minimum" value={sheet.minimum} />}
+        {sheet.topUpAdded > 0 && <Step label="Top-up, carried forward" value={sheet.topUpAdded} sign="+ " />}
+        {sheet.topUpRecovered > 0 && <Step label="Top-up back" value={sheet.topUpRecovered} sign="− " />}
+        <div className="border-t-2 border-text" />
+        <Step label="Pay" value={sheet.pay} strong />
+        {(open.length > 0 || topUps.length > 0) && (
+          <div className="mt-3 pt-2 border-t border-border-custom space-y-1">
+            {open.map(c => (
+              <div key={c.id} className="flex items-center justify-between gap-2 text-[12px] font-bold text-text2">
+                <span className="truncate">{c.purpose || '—'} · {monthName(c.fromMonth)} → {monthName(c.toMonth)}</span>
+                <span className="tabular-nums">{rupees(c.amount)}</span>
+              </div>
+            ))}
+            {topUps.map(t => (
+              <div key={t.month} className="flex items-center justify-between gap-2 text-[12px] font-bold text-text2">
+                <span>Minimum pay top-up · {monthName(t.month)}</span>
+                <span className="tabular-nums">{rupees(t.amount - t.recovered)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Carry part of a bill to a later month. */
+export function CarryDialog({ bill, month, busy, onClose, onSave }: {
+  bill: { id: number; date: string; amount: number; description?: string | null }; month: string; busy: boolean;
+  onClose: () => void; onSave: (b: object) => void;
+}) {
+  const [amount, setAmount] = useState(String(Math.round(bill.amount)));
+  const [to, setTo] = useState(shiftMonth(month, 1));
+  const [purpose, setPurpose] = useState(bill.description ?? '');
+  const input = 'w-full bg-white border border-border-custom rounded-lg px-2.5 py-2 text-[14px] font-bold text-text';
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <div className="bg-white w-full max-w-sm rounded-[20px] p-5 space-y-3" onClick={e => e.stopPropagation()}>
+        <div className="text-[14px] font-black text-text">{bill.date} · {rupees(bill.amount)}</div>
+        <div className="flex gap-2">
+          <div className="flex items-center flex-1 bg-white border border-border-custom rounded-lg px-2.5">
+            <span className="text-text3 font-bold">₹</span>
+            <input type="number" min={1} max={bill.amount} value={amount} onChange={e => setAmount(e.target.value)} aria-label="Amount"
+              className="w-full py-2 pl-1 text-[14px] font-bold text-text tabular-nums outline-none" />
+          </div>
+          <ArrowRight size={18} className="self-center text-text3" />
+          <input type="month" min={shiftMonth(month, 1)} value={to} onChange={e => setTo(e.target.value)} aria-label="To month" className={`${input} flex-1`} />
+        </div>
+        <input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="Purpose" aria-label="Purpose" className={input} />
+        <div className="flex gap-2 justify-end">
+          <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg border border-border-custom text-[12px] font-bold text-text2">Cancel</button>
+          <button type="button" disabled={busy} onClick={() => onSave({ expenseId: bill.id, amount: Number(amount), toMonth: to, purpose })}
+            className="px-4 py-2 rounded-lg bg-brand text-white text-[12px] font-black disabled:opacity-60 inline-flex items-center gap-1">
+            <Check size={14} /> Carry
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

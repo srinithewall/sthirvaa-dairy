@@ -14,12 +14,12 @@ const L = (n: number) => `${Math.round(n)} L`;
 const lakh = (n: number) => (n >= 100000 ? `₹${(n / 100000).toFixed(1)} lakh` : rupees(n));
 const money = (n: number) => <span className={n < 0 ? 'text-danger' : 'text-brand'}>{rupees(n)}</span>;
 
-/** Every month in one receipt, what a new cost needs, and the milestones on their own page. */
-export default function BreakevenTab() {
+/** Breakeven parts used by the Cost tab (receipt, helper box, calves & heifers, milestones).
+ *  The Breakeven numbers: the report and each cow's daily feed cost from the ration plan. */
+export function useBreakeven() {
   const [report, setReport] = useState<BreakevenReport | null>(null);
   const [feed, setFeed] = useState<Map<number, number> | null>(null);
   const [error, setError] = useState('');
-  const [view, setView] = useState<'month' | 'milestones'>('month');
 
   const load = useCallback(() => {
     api.get('/reports/breakeven', { params: { months: 12 } })
@@ -41,24 +41,7 @@ export default function BreakevenTab() {
   }, [load]);
 
   const n = useMemo(() => (report && feed ? normalMonth(report, feed) : null), [report, feed]);
-
-  if (error) return <div className="py-16 text-center text-danger text-[13px]">{error}</div>;
-  if (!report || !n) return <div className="py-16 text-center text-text3 text-[13px]">Loading…</div>;
-
-  return view === 'milestones'
-    ? <Milestones report={report} n={n} onBack={() => setView('month')} onSaved={load} />
-    : (
-      <div className="space-y-3 max-w-xl">
-        <Receipt n={n} />
-        <Young report={report} />
-        <Afford n={n} report={report} />
-        <button type="button" onClick={() => setView('milestones')}
-          className="w-full flex items-center justify-between px-4 py-3.5 rounded-radius-custom-lg border border-border-custom bg-white hover:border-brand">
-          <span className="text-[14px] font-black text-text">Milestones</span>
-          <ChevronRight size={18} className="text-text3" />
-        </button>
-      </div>
-    );
+  return { report, feed, n, error, load };
 }
 
 /* ------------------------------------------------------------------ every month */
@@ -72,7 +55,7 @@ function Row({ label, sub, value, strong }: { label: string; sub?: string; value
   );
 }
 
-function Receipt({ n }: { n: NormalMonth }) {
+export function Receipt({ n }: { n: NormalMonth }) {
   const feedTotal = (n.concentrate ?? 0) + n.fodder;
   return (
     <Card className="px-4 py-2">
@@ -92,7 +75,7 @@ function Receipt({ n }: { n: NormalMonth }) {
 /* ------------------------------------------------------------------ calves and heifers */
 
 /** The owner's young stock: a month's cost (outside Left) and each animal's cost to raise so far. */
-function Young({ report }: { report: BreakevenReport }) {
+export function Young({ report }: { report: BreakevenReport }) {
   const [open, setOpen] = useState(false);
   const list = report.young ?? [];
   const max = Math.max(1, ...list.map(a => a.cost));
@@ -142,7 +125,7 @@ function WaysList({ w }: { w: Ways }) {
   );
 }
 
-function Afford({ n, report }: { n: NormalMonth; report: BreakevenReport }) {
+export function Afford({ n, report }: { n: NormalMonth; report: BreakevenReport }) {
   const [name, setName] = useState('Helper');
   const [amount, setAmount] = useState(15000);
   const left = n.profit - amount;
@@ -167,7 +150,7 @@ function Afford({ n, report }: { n: NormalMonth; report: BreakevenReport }) {
 
 /* ------------------------------------------------------------------ milestones */
 
-function Milestones({ report, n, onBack, onSaved }: { report: BreakevenReport; n: NormalMonth; onBack: () => void; onSaved: () => void }) {
+export function Milestones({ report, n, onBack, onSaved }: { report: BreakevenReport; n: NormalMonth; onBack: () => void; onSaved: () => void }) {
   const [editing, setEditing] = useState<Milestone[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');

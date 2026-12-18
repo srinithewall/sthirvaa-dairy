@@ -78,3 +78,32 @@ Notes:
 - Settled months win in Bank → salary calculation and breakdown.
 - Still to do by hand: download the Nov–Dec Kotak CSVs and import them on `/bank` (no files on disk).
 - Not checked on screen (sign-in needed): all four screens.
+
+## Redesign (agreed 19 Dec, after reviewing phases 1–4)
+
+The user disliked the Breakeven and Settle screens: the good parts of the first Breakeven version were lost, and partner accounts don't belong under Efficiency. Keep the calculations, feed types, sides and carry-forwards underneath (phases 2–4); rebuild the screens:
+
+**Efficiency → one "Cost" tab** (replaces the Breakeven, Settle, Cost tracker and Expenses tabs; their useful parts move into it):
+- Opens on the **current month**; ◀ ▶ (or a picker) for earlier months.
+- **Breakeven crosser:** cumulative milk money vs cumulative running cost, day by day through the month, with a dot on the day milk money overtook cost ("crossed on 22 Dec ✓" / "not crossed yet"). Totals under it: Milk, Cost, Left.
+- **Cost movement:** Feed (concentrate), Fodder, Salary, Vet (+ Transport): this month vs last month (▲/▼ amount).
+- **Each cow: milk money vs her feed** (the per-cow bars from the first Breakeven version, restored).
+- **Analyzer** button: month-by-month earned vs paid chart (what Cost tracker showed), the normal-month receipt, the "+ Helper ₹15,000 — can we afford it?" box, breakeven L/day.
+- **Milestones** button: the numbered list, each with ✓ or a target month, its actions (+X L/day, or Y L/day direct at ₹70, or +N cows for ₹Z) and paperwork; editable.
+- Few colours, no explanatory text.
+
+**"Digital Ledger" → renamed "Ledger"** (page title + sidebar/nav), and the partner accounts live here:
+- Month picker; a strip with **Lactation (shared) ₹X** and **Heifers & calves (owner) ₹Y**.
+- Filter chips on the expense list: All / Lactation / Heifers. Each expense shows its side (auto, changeable on the bill).
+- **→ carry forward** on an expense row (amount, keeps the bill, date paid, purpose).
+- The view shows both **this month's expenses and the carry-forwards** (carried in and carried out).
+- **"Salary this month"** button: Lokesh's pay step by step (milk money − lactation costs + carried in − carried out = profit → × 50% → ₹20k minimum → top-up carried forward), plus the open carry-forward list.
+- **Monthly meeting tick:** a tick with notes ("monthly meeting held"). Ticking it for a month locks that month's expenses and carry-forwards. No automatic lock; from the 6th onward, show a reminder if last month isn't ticked yet.
+- **Unlock: admin only.**
+
+Unchanged: the Reproduction, Milk target, Lactation and Milk forecast tabs. Old links (`?tab=breakeven`, `?tab=settle`, `?tab=costs`, `?tab=expenses`) should land on the new Cost tab.
+
+### Redesign status (19 Dec, on FeedShop, not deployed)
+- Efficiency → **Cost** (`/efficiency?tab=cost`; old `breakeven/settle/costs/expenses` links land here): month ◀ ▶, breakeven crosser with the crossing day, Milk/Cost/Left, cost movement vs last month to the same day, each cow's milk money vs her ration feed; **Analyzer** (cost tracker chart, normal-month receipt, breakeven L/day, calves & heifers, + Helper box, expenses breakdown) and **Milestones**.
+- Crosser cost = the lactation side's Feed, Fodder, Salary, Vet, Transport bills on the day paid, carried in on the 1st, carried out off the bill's day; the partner's pay spread evenly (agreed pay once locked, else the ₹20k minimum). Milk money = milk sent to customers.
+- **Ledger** (renamed): with a month picked, a Lactation | Heifers & calves strip, All / Lactation / Heifers chips, a side label on each bill, → carry forward on lactation bills, carried in/out list, "Salary this month" steps, and the "Monthly meeting held" tick with notes that locks the month (bills can't be added, changed or deleted; carry-forwards frozen). Unlock: admin only, latest locked month. From the 6th, a reminder while last month isn't ticked.

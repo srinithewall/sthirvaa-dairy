@@ -78,6 +78,22 @@ class BreakevenServiceTest {
     }
 
     @Test
+    void calvesAndHeifersAreALineOfTheirOwn() {
+        List<Cost> costs = List.of(
+                new Cost(LocalDate.of(2026, 12, 1), "FEED", 6000, "CALF_FEED", CostSide.YOUNG),
+                new Cost(LocalDate.of(2026, 12, 2), "VET", 900, null, CostSide.YOUNG),
+                new Cost(LocalDate.of(2026, 12, 3), "FEED", 30000, "CONCENTRATE", CostSide.HERD));
+        Map<String, Object> r = run(costs, soldEveryDay(FROM, TODAY, 60, 40));
+        Map<String, Object> normal = (Map<String, Object>) r.get("normal");
+        assertEquals(2300, (double) normal.get("young"), 0.01);      // (6,000 + 900) / 3
+        assertEquals(10000, (double) normal.get("feedBills"), 0.01); // the herd's only
+        assertEquals(0, (double) normal.get("vet"), 0.01);
+        Map<String, Object> dec = month(r, "2026-12");
+        assertEquals(30000, (double) dec.get("running"), 0.01);
+        assertEquals(6900, (double) dec.get("young"), 0.01);
+    }
+
+    @Test
     void milkADayWaitsForTodaysMilk() {
         // 60 L every day up to yesterday; today's milk isn't entered yet.
         Map<String, Object> now = (Map<String, Object>) run(List.of(), soldEveryDay(FROM, TODAY.minusDays(1), 60, 40)).get("now");

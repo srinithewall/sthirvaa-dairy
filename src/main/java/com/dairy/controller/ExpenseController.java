@@ -46,6 +46,14 @@ public class ExpenseController {
         return expenseService.getExpenseById(id)
                 .map(existing -> {
                     expense.setId(id);
+                    // An older screen (the live site) sends none of these: keep what the bill has.
+                    if (expense.getFeedType() == null && expense.getQuantity() == null
+                            && expense.getUnit() == null && expense.getHerdSide() == null) {
+                        expense.setFeedType(existing.getFeedType());
+                        expense.setQuantity(existing.getQuantity());
+                        expense.setUnit(existing.getUnit());
+                        expense.setHerdSide(existing.getHerdSide());
+                    }
                     return ResponseEntity.ok(expenseService.saveExpense(expense));
                 })
                 .orElse(ResponseEntity.notFound().build());

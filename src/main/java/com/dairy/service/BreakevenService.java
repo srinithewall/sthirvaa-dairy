@@ -17,9 +17,10 @@ import java.util.*;
  *     sent to customers) against what was paid out. Feed, salary, vet and transport are running costs;
  *     building, equipment, deaths and animal purchases are one-offs, listed apart.
  *   - A normal month: what running the farm costs when nothing is bought in bulk. Salary is the last
- *     month's, vet and transport the 90-day average, fodder the 90-day average of the feed bills
- *     for roughage ({@link #FODDER_WORDS}: dry grass, green fodder, bran ...). Concentrate comes from the ration plan on the
+ *     month's, vet and transport the 90-day average, fodder the 90-day average of the fodder bills
+ *     (dry fodder, green fodder, bran; see CostSide). Concentrate comes from the ration plan on the
  *     screen, which prices every cow's daily feed; the 90-day average of all feed bills is sent too.
+ *     Only the milking herd's bills count; calves and heifers (the owner's) are a line of their own.
  *   - The herd: every active cow's milk over the last 30 days, the median price paid for a cow, and the
  *     money put in so far (cattle bought + every expense except deaths - milk earned).
  *   - Pace: litres a day sold, month by month, as a straight-line trend (litres a day gained a month).
@@ -29,8 +30,6 @@ import java.util.*;
 public class BreakevenService {
 
     static final List<String> RUNNING = List.of("FEED", "LABOUR", "VET", "TRANSPORT");
-    /** Feed bills for roughage, by what the bill says; the rest of the feed bills are concentrate. */
-    static final String[] FODDER_WORDS = {"grass", "fodder", "hay", "straw", "bran", "busa", "boosa", "silage", "maize", "corn", "kadab", "green", "dry"};
     private static final Set<String> BATCH_TYPES = Set.of("CHICKEN", "DUCK", "FISH", "QUAIL");
     private static final Set<String> CATTLE_ASSETS = Set.of("cow", "calf", "heifer", "buffalo", "bull");
 
@@ -41,10 +40,17 @@ public class BreakevenService {
     @Autowired private AssetRepository assetRepository;
     @Autowired private FarmMilestoneRepository milestoneRepository;
     @Autowired private CustomerRepository customerRepository;
+    @Autowired private HerdEventRepository herdEventRepository;
 
     /** Plain inputs, so the arithmetic can be tested without a database. */
-    record Cost(LocalDate date, String group, double amount, String text) {
-        Cost(LocalDate date, String group, double amount) { this(date, group, amount, ""); }
+    /** A cattle bill: its cost group, feed type (feed bills only) and side (CostSide.HERD or YOUNG). */
+    record Cost(LocalDate date, String group, double amount, String feedType, String side) {
+        Cost(LocalDate date, String group, double amount) { this(date, group, amount, null, CostSide.HERD); }
+        /** A herd-side bill whose feed type is read from its text. */
+        Cost(LocalDate date, String group, double amount, String text) {
+            this(date, group, amount, "FEED".equals(group) ? CostSide.guessFeedType(text) : null, CostSide.HERD);
+        }
+        boolean herd() { return CostSide.HERD.equals(side); }
     }
     record Sold(LocalDate date, double litres, double amount) {}
     record Milked(Long herdId, LocalDate date, double litres) {}
@@ -67,14 +73,24 @@ public class BreakevenService {
         }
 
         // All time: the money put in so far needs every expense and every litre sold.
+        List<Herd> allHerds = herdRepository.findAll();
+        Map<Long, CostSide.Animal> cattle = CostSide.animals(allHerds, herdEventRepository.findAll());
+        CostSide.Youth youth = CostSide.youth(cattle);
         List<Cost> costs = new ArrayList<>();
+        List<Expense> youngBills = new ArrayList<>();
         for (Expense x : expenseRepository.findAll()) {
-            if (x.getAmount() == null || x.getDate() == null || x.isUnaccounted()) continue;
+            if (x.getAmount() == null || x.getDate() == null) continue;
             String category = x.getCategory() == null ? "" : x.getCategory().trim();
             boolean poultry = "POULTRY".equalsIgnoreCase(x.getSegment()) || "poultry".equalsIgnoreCase(category)
                     || (x.getHerdId() != null && batchIds.contains(x.getHerdId()));
-            if (!poultry) costs.add(new Cost(x.getDate(), CostTrackerService.groupOf(category), x.getAmount(),
-                    (category + " " + (x.getDescription() == null ? "" : x.getDescription())).toLowerCase()));
+            if (poultry) continue;
+            String group = CostTrackerService.groupOf(category);
+            String side = CostSide.side(x, youth);
+            // Unaccounted bills stay out, except the owner's young-stock bills (kept out of the
+            // partner's share that way before there was a side to pick).
+            if (x.isUnaccounted() && !(CostSide.YOUNG.equals(side) && !"DEATHS".equals(group))) continue;
+            costs.add(new Cost(x.getDate(), group, x.getAmount(), CostSide.feedType(x), side));
+            if (CostSide.YOUNG.equals(side) && !"DEATHS".equals(group)) youngBills.add(x);
         }
         List<Sold> sold = new ArrayList<>();
         for (MilkDispatch d : dispatchRepository.findAll()) {
@@ -103,7 +119,24 @@ public class BreakevenService {
         @SuppressWarnings("unchecked")
         Map<String, Object> now = (Map<String, Object>) out.get("now");
         now.put("directPrice", direct > (Double) now.get("price") ? direct : null);
+        out.put("young", young(cattle, CostSide.raisingCost(youngBills, cattle), today));
         out.put("milestones", milestones(out));
+        return out;
+    }
+
+    /** The calves and heifers on the farm now, and what each has cost to raise so far. */
+    static List<Map<String, Object>> young(Map<Long, CostSide.Animal> cattle, Map<Long, Double> cost, LocalDate today) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (CostSide.Animal a : cattle.values()) {
+            if (!a.active() || !a.youngOn(today)) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("herdId", a.id());
+            m.put("name", a.name());
+            m.put("stage", a.status());
+            m.put("cost", cost.getOrDefault(a.id(), 0.0));
+            out.add(m);
+        }
+        out.sort(Comparator.comparingDouble((Map<String, Object> m) -> (Double) m.get("cost")).reversed());
         return out;
     }
 
@@ -120,10 +153,11 @@ public class BreakevenService {
             LocalDate mTo = m.equals(current) ? today : m.atEndOfMonth();
             Map<String, Double> paid = new LinkedHashMap<>();
             for (String g : RUNNING) paid.put(g, 0.0);
-            double oneOff = 0;
+            double oneOff = 0, young = 0;
             for (Cost c : costs) {
                 if (c.date().isBefore(mFrom) || c.date().isAfter(mTo)) continue;
-                if (RUNNING.contains(c.group())) paid.merge(c.group(), c.amount(), Double::sum);
+                if (!c.herd()) young += c.amount();
+                else if (RUNNING.contains(c.group())) paid.merge(c.group(), c.amount(), Double::sum);
                 else oneOff += c.amount();
             }
             double litres = 0, revenue = 0;
@@ -147,19 +181,24 @@ public class BreakevenService {
             row.put("paid", paid);
             row.put("running", running);
             row.put("oneOff", oneOff);
+            row.put("young", young);
             row.put("profit", revenue - running);
             months.add(row);
         }
 
         // A normal month.
         LocalDate d90 = today.minusDays(89);
-        double vet90 = 0, fodder90 = 0, feed90 = 0;
+        double vet90 = 0, fodder90 = 0, feed90 = 0, young90 = 0;
         for (Cost c : costs) {
             if (c.date().isBefore(d90) || c.date().isAfter(today)) continue;
+            if (!c.herd()) {
+                if (!c.group().equals("DEATHS")) young90 += c.amount();
+                continue;
+            }
             if (c.group().equals("VET") || c.group().equals("TRANSPORT")) vet90 += c.amount();
             if (c.group().equals("FEED")) {
                 feed90 += c.amount();
-                if (isFodder(c.text())) fodder90 += c.amount();
+                if (c.feedType() != null && CostSide.FODDER.contains(c.feedType())) fodder90 += c.amount();
             }
         }
         // Salary is paid at the month end: the latest complete month that has any.
@@ -167,7 +206,7 @@ public class BreakevenService {
         for (int i = 1; i <= 3 && salary == 0; i++) {
             YearMonth m = current.minusMonths(i);
             for (Cost c : costs) {
-                if (c.group().equals("LABOUR") && YearMonth.from(c.date()).equals(m)) salary += c.amount();
+                if (c.herd() && c.group().equals("LABOUR") && YearMonth.from(c.date()).equals(m)) salary += c.amount();
             }
         }
         Map<String, Object> normal = new LinkedHashMap<>();
@@ -175,6 +214,7 @@ public class BreakevenService {
         normal.put("vet", vet90 / 3);
         normal.put("fodder", fodder90 / 3);
         normal.put("feedBills", feed90 / 3);
+        normal.put("young", young90 / 3);
 
         // Selling now: the last 30 days, ending yesterday until today's milk is in.
         LocalDate end = sold.stream().anyMatch(s -> s.date().equals(today)) ? today : today.minusDays(1);
@@ -230,12 +270,6 @@ public class BreakevenService {
         out.put("herd", herd);
         out.put("money", money);
         return out;
-    }
-
-    static boolean isFodder(String text) {
-        if (text == null) return false;
-        for (String w : FODDER_WORDS) if (text.contains(w)) return true;
-        return false;
     }
 
     private static Map<String, Object> cow(Long id, String name, String stage, Map<Long, Double> litresBy,

@@ -50,6 +50,7 @@ export default function BreakevenTab() {
     : (
       <div className="space-y-3 max-w-xl">
         <Receipt n={n} />
+        <Young report={report} />
         <Afford n={n} report={report} />
         <button type="button" onClick={() => setView('milestones')}
           className="w-full flex items-center justify-between px-4 py-3.5 rounded-radius-custom-lg border border-border-custom bg-white hover:border-brand">
@@ -84,6 +85,38 @@ function Receipt({ n }: { n: NormalMonth }) {
       <Row label="Vet" value={`− ${rupees(n.vet)}`} />
       <div className="border-t-2 border-text" />
       <Row label="Left" value={money(n.profit)} strong />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ calves and heifers */
+
+/** The owner's young stock: a month's cost (outside Left) and each animal's cost to raise so far. */
+function Young({ report }: { report: BreakevenReport }) {
+  const [open, setOpen] = useState(false);
+  const list = report.young ?? [];
+  const max = Math.max(1, ...list.map(a => a.cost));
+  if (!list.length && !report.normal.young) return null;
+  return (
+    <Card className="px-4 py-1">
+      <button type="button" onClick={() => setOpen(o => !o)} className="w-full">
+        <Row label="Calves & heifers" sub={`${list.length}`}
+          value={<span className="inline-flex items-center gap-1">{rupees(report.normal.young)}
+            {open ? <ChevronUp size={15} className="text-text3" /> : <ChevronDown size={15} className="text-text3" />}</span>} />
+      </button>
+      {open && (
+        <div className="pb-3 space-y-1.5">
+          {list.map(a => (
+            <div key={a.herdId} className="flex items-center gap-2 text-[13px] font-bold text-text">
+              <span className="w-20 truncate">{a.name}</span>
+              <div className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden">
+                <div className="h-full bg-text3" style={{ width: `${(a.cost / max) * 100}%` }} />
+              </div>
+              <span className="w-20 text-right tabular-nums">{rupees(a.cost)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

@@ -8,6 +8,7 @@ import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell,
 import { useNotification } from '@/components/NotificationContext';
 import Link from 'next/link';
 import ExpenseAttachmentsModal, { ATTACHMENT_ACCEPT, checkFiles, uploadExpenseAttachment } from '@/components/ExpenseAttachments';
+import ExpenseFeedFields, { EMPTY_FEED_INFO, FeedInfo, feedInfoOf, feedPayload, feedTypeLabel, isFeedCategory, unitLabel } from '@/components/ExpenseFeedFields';
 
 interface Category {
   id: number;
@@ -32,6 +33,10 @@ interface Transaction {
   settledAt?: string | null;
   settledBy?: string | null;
   segment?: string | null;
+  feedType?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  herdSide?: string | null;
   /** Bills and receipts kept with an expense. */
   attachmentCount?: number;
   // Set on the one row a month's daily MILK_SALES entries are folded into.
@@ -51,6 +56,8 @@ interface BankNote { month: string; note: string; updatedBy?: string | null; upd
 const SHOW_POULTRY = false;
 
 const MILK = 'MILK_SALES';
+/** Bills that can be for one animal: medicine and feed. */
+const animalPick = (category?: string | null) => !!category && (category.toUpperCase().includes('MEDICAL') || isFeedCategory(category));
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
 type Segment = 'CATTLE' | 'POULTRY';
@@ -87,6 +94,7 @@ function LedgerPage() {
   const [selectedHerdId, setSelectedHerdId] = useState<string>('');
   const [paidBy, setPaidBy] = useState<string>('');
   const [unaccounted, setUnaccounted] = useState(false);
+  const [feedInfo, setFeedInfo] = useState<FeedInfo>(EMPTY_FEED_INFO);
   // Off: the regular entries. On: only the unaccounted expenses (they never count in totals).
   const [showUnaccounted, setShowUnaccounted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -348,13 +356,16 @@ function LedgerPage() {
         date: date,
         segment: entrySegment,
       };
-      if (selectedHerdId && selectedHerdId !== 'ALL' && selectedCategory.name.toUpperCase().includes('MEDICAL')) {
+      if (selectedHerdId && selectedHerdId !== 'ALL' && animalPick(selectedCategory.name)) {
         payload.herdId = parseInt(selectedHerdId);
       }
       if (type === 'EXPENSE' && paidBy) {
         payload.paidBy = paidBy;
       }
-      if (type === 'EXPENSE') payload.unaccounted = unaccounted;
+      if (type === 'EXPENSE') {
+        payload.unaccounted = unaccounted;
+        Object.assign(payload, feedPayload(feedInfo, isFeedCategory(selectedCategory.name)));
+      }
       const res = await api.post(endpoint, payload);
 
       let uploadFailed = 0;
@@ -375,6 +386,7 @@ function LedgerPage() {
       setSelectedHerdId('');
       setPaidBy('');
       setUnaccounted(false);
+      setFeedInfo(EMPTY_FEED_INFO);
       setDate(new Date().toISOString().split('T')[0]);
       fetchData();
     } catch (err: any) {
@@ -399,13 +411,16 @@ function LedgerPage() {
         paidBy: (editingTransaction as any).paidBy,
         settled: (editingTransaction as any).settled,
       };
-      if (selectedHerdId && selectedHerdId !== 'ALL' && editingTransaction.category.toUpperCase().includes('MEDICAL')) {
+      if (selectedHerdId && selectedHerdId !== 'ALL' && animalPick(editingTransaction.category)) {
         payload.herdId = parseInt(selectedHerdId);
       }
       if (type === 'EXPENSE' && paidBy) {
         payload.paidBy = paidBy;
       }
-      if (type === 'EXPENSE') payload.unaccounted = unaccounted;
+      if (type === 'EXPENSE') {
+        payload.unaccounted = unaccounted;
+        Object.assign(payload, feedPayload(feedInfo, isFeedCategory(editingTransaction.category)));
+      }
       await api.put(endpoint, payload);
       
       showToast(`${type.charAt(0) + type.slice(1).toLowerCase()} updated successfully!`);
@@ -415,6 +430,7 @@ function LedgerPage() {
       setSelectedHerdId('');
       setPaidBy('');
       setUnaccounted(false);
+      setFeedInfo(EMPTY_FEED_INFO);
       setDate(new Date().toISOString().split('T')[0]);
       fetchData();
     } catch (err: any) {
@@ -836,6 +852,14 @@ function LedgerPage() {
                           {item.settled && item.settledAt && ` · ${new Date(item.settledAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`}
                         </span>
                       )}
+                      {item.feedType && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface2 text-text2">
+                          {feedTypeLabel(item.feedType)}{item.quantity ? ` · ${item.quantity} ${unitLabel(item.unit)}` : ''}
+                        </span>
+                      )}
+                      {item.herdSide === 'YOUNG' && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface2 text-text2">Calves &amp; heifers</span>
+                      )}
                       {item.unaccounted && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-400/15 text-amber-700"
                           title="Not taken off the profit when salaries are worked out">
@@ -868,6 +892,7 @@ function LedgerPage() {
                         setSelectedHerdId(item.herdId ? item.herdId.toString() : 'ALL');
                         setPaidBy((item as any).paidBy || '');
                         setUnaccounted(!!item.unaccounted);
+                        setFeedInfo(feedInfoOf(item));
                         setEntrySegment(segmentOf(item));
                       }}
                       className="p-2 bg-surface2 sm:bg-transparent hover:bg-white rounded-lg text-text3 hover:text-brand transition-colors"
@@ -895,7 +920,7 @@ function LedgerPage() {
           <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl">
             <div className={`p-6 text-center text-white flex flex-col items-center gap-2 ${ (selectedCategory?.type || editingTransaction?.type) === 'EXPENSE' ? 'bg-danger' : 'bg-brand'}`}>
               <div className="w-full flex justify-end mb-[-24px]">
-                <button onClick={() => { setSelectedCategory(null); setEditingTransaction(null); setUnaccounted(false); setPendingFiles([]); }} className="text-white/80 hover:text-white"><X size={24}/></button>
+                <button onClick={() => { setSelectedCategory(null); setEditingTransaction(null); setUnaccounted(false); setFeedInfo(EMPTY_FEED_INFO); setPendingFiles([]); }} className="text-white/80 hover:text-white"><X size={24}/></button>
               </div>
               <div className="text-xl font-extrabold uppercase tracking-widest">
                 {editingTransaction ? 'Edit Record' : selectedCategory?.name}
@@ -936,7 +961,12 @@ function LedgerPage() {
                 />
               </div>
 
-              {((selectedCategory?.name || editingTransaction?.category)?.toUpperCase().includes('MEDICAL')) && (
+              {((selectedCategory?.type || editingTransaction?.type) === 'EXPENSE') && (
+                <ExpenseFeedFields value={feedInfo} onChange={setFeedInfo} amount={amount}
+                  feed={isFeedCategory(selectedCategory?.name || editingTransaction?.category)} />
+              )}
+
+              {animalPick(selectedCategory?.name || editingTransaction?.category) && (
                 <div className="mb-6">
                   <label className="block text-[11px] font-bold text-text3 uppercase mb-2">Select Animal (Optional)</label>
                   <select

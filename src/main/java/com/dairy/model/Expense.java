@@ -58,6 +58,32 @@ public class Expense {
     public String getSegment() { return segment; }
     public void setSegment(String segment) { this.segment = segment; }
 
+    /**
+     * For feed bills: CONCENTRATE, DRY_FODDER, GREEN_FODDER, BRAN, MINERAL, CALF_FEED or OTHER.
+     * Blank on older bills: read from the bill's text instead (see CostSide).
+     */
+    @Column(name = "feed_type", length = 20)
+    private String feedType;
+
+    /** How much was bought, in `unit` (KG, BAG, ROLL, LOAD, L or NOS). */
+    private Double quantity;
+
+    @Column(length = 10)
+    private String unit;
+
+    /** HERD (milking and dry cows, shared) or YOUNG (calves and heifers, the owner's). Blank: worked out. */
+    @Column(name = "herd_side", length = 10)
+    private String herdSide;
+
+    public String getFeedType() { return feedType; }
+    public void setFeedType(String feedType) { this.feedType = feedType; }
+    public Double getQuantity() { return quantity; }
+    public void setQuantity(Double quantity) { this.quantity = quantity; }
+    public String getUnit() { return unit; }
+    public void setUnit(String unit) { this.unit = unit; }
+    public String getHerdSide() { return herdSide; }
+    public void setHerdSide(String herdSide) { this.herdSide = herdSide; }
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

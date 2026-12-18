@@ -34,6 +34,7 @@ public class ExpenseService {
     }
 
     public Expense saveExpense(Expense expense) {
+        CostSide.clean(expense);
         return expenseRepository.save(expense);
     }
 

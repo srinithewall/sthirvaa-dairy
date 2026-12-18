@@ -6,15 +6,20 @@ export interface CashMonth {
   month: string; from: string; to: string; partial: boolean; days: number;
   litresSold: number; litresPerDay: number; revenue: number; price: number;
   paid: Record<Group, number>; running: number; oneOff: number; profit: number;
+  /** Calves and heifers' bills that month (the owner's, not in running or profit). */
+  young: number;
 }
+/** A calf or heifer on the farm now and what she has cost to raise so far. */
+export interface YoungAnimal { herdId: number; name: string; stage: string; cost: number }
 export interface HerdCow { herdId: number; name: string; stage: 'COW' | 'HEIFER' | 'CALF' | 'GONE'; milking: boolean; litresPerDay: number }
 export interface Milestone { name: string; kind: 'PROFIT' | 'LITRES'; target: number; note?: string | null; legal?: string | null }
 export interface BreakevenReport {
   today: string;
   months: CashMonth[];
-  normal: { salary: number; vet: number; fodder: number; feedBills: number };
+  normal: { salary: number; vet: number; fodder: number; feedBills: number; young: number };
   now: { litresPerDay: number; price: number; trendPerMonth: number | null; directPrice: number | null };
   herd: HerdCow[];
+  young: YoungAnimal[];
   money: { cattleBought: number; spent: number; earned: number; putIn: number; cowPrice: number | null };
   milestones: Milestone[];
 }

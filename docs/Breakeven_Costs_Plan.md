@@ -61,3 +61,20 @@ The user's process: partner pay is settled every month at a monthly discussion, 
 3. **Monthly settlement screen** (see "Decided design" above): the two-sided cost sheet, carry-forwards with their history, Lokesh's 50% with the ₹20k minimum, and a Settle lock. This replaces the stock-count / feed-eaten idea for pay. The salary rule's profit then comes from the settled lactation side.
 4. **Cost tracker received fix** (issue 5) and the Kotak CSV import for Nov–Dec.
 5. **Deploy:** cherry-pick the finished commits to `main` (the GitHub Actions deploy), not the FeedShop WIP.
+
+## Status (19 Dec, on FeedShop, not deployed)
+
+| Phase | Commit | Where to look |
+|---|---|---|
+| 1 Breakeven screen | 108fa25 | `/efficiency?tab=breakeven` |
+| 2 Feed type, quantity, side on bills | 7c6e883 | Ledger → any expense (Feed bills show the feed chips); Breakeven → "Calves & heifers" row |
+| 3 Monthly settlement | 7468e67 | `/efficiency?tab=settle` |
+| 4 Cost tracker received | 801f3aa | `/efficiency?tab=costs` (hollow points = estimate) |
+
+Notes:
+- Older bills are not rewritten: their feed type and side are read from the text (`CostSide`). Picking a type/side on a bill overrides it. Unaccounted bills that read as calves & heifers (Calf starter, Calf Grower) now show on the owner's side; other unaccounted bills stay out.
+- Minimum pay = the partner's salary rule "audit amount" (₹20,000). Share % = the rule's (50%).
+- The partner's own salary entry (Labour/Salary whose text names them) is not a bill on the settlement sheet.
+- Settled months win in Bank → salary calculation and breakdown.
+- Still to do by hand: download the Nov–Dec Kotak CSVs and import them on `/bank` (no files on disk).
+- Not checked on screen (sign-in needed): all four screens.

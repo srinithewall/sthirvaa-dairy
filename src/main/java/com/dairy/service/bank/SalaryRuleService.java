@@ -43,6 +43,14 @@ public class SalaryRuleService {
     @Autowired private SalaryAdvanceRepository advanceRepository;
     @Autowired private IncomeRepository incomeRepository;
     @Autowired private BankTransactionRepository bankRepository;
+    @Autowired private com.dairy.repo.bank.MonthSettlementRepository settlementRepository;
+
+    /** A month settled with this partner (Settle screen): its agreed profit and pay win over the formula. */
+    private com.dairy.model.bank.MonthSettlement settledFor(SalaryRule r, YearMonth m) {
+        if (!"DYNAMIC".equals(r.getType())) return null;
+        return settlementRepository.findByMonth(m.toString())
+            .filter(s -> s.getStaffId() == null || s.getStaffId().equals(r.getStaffId())).orElse(null);
+    }
 
     public List<Map<String, Object>> list() {
         Map<Long, Staff> staff = staffById();
@@ -355,7 +363,9 @@ public class SalaryRuleService {
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Map<String, Object> rule : list()) {
             SalaryRule r = ruleRepository.findByStaffId((Long) rule.get("staffId")).orElseThrow();
-            long earned = "FIXED".equals(r.getType())
+            com.dairy.model.bank.MonthSettlement settled = settledFor(r, ym);
+            long earned = settled != null ? Math.round(settled.getPay())
+                : "FIXED".equals(r.getType())
                 ? Math.round(r.getFixedAmount())
                 : Math.round(Math.max(0, profit) * r.getSharePercent() / 100.0);
             List<AdvanceSchedule.Month> schedule =
@@ -363,6 +373,8 @@ public class SalaryRuleService {
             AdvanceSchedule.Month now = AdvanceSchedule.at(schedule, ym);
             Map<String, Object> row = new LinkedHashMap<>(rule);
             row.put("earned", earned);
+            row.put("settled", settled != null);
+            if (settled != null) row.put("settledProfit", Math.round(settled.getProfit()));
             row.put("advanceCut", now.cut());
             row.put("advanceLeft", now.left());
             row.put("advance", totals(schedule, ym));
@@ -434,8 +446,10 @@ public class SalaryRuleService {
         for (YearMonth m = last; !m.isBefore(first); m = m.minusMonths(1)) {
             long estIncome = Math.round(income.getOrDefault(m, 0.0));
             long cattle = Math.round(expenses.getOrDefault(m, 0.0));
-            long profit = estIncome - cattle;
-            long earned = fixed ? Math.round(r.getFixedAmount()) : Math.round(Math.max(0, profit) * r.getSharePercent() / 100.0);
+            com.dairy.model.bank.MonthSettlement settled = settledFor(r, m);
+            long profit = settled != null ? Math.round(settled.getProfit()) : estIncome - cattle;
+            long earned = settled != null ? Math.round(settled.getPay())
+                : fixed ? Math.round(r.getFixedAmount()) : Math.round(Math.max(0, profit) * r.getSharePercent() / 100.0);
             AdvanceSchedule.Month adv = AdvanceSchedule.at(schedule, m);
             long payable = earned - adv.cut();
             long bank = Math.round(paid.getOrDefault(m, 0.0));
@@ -448,6 +462,7 @@ public class SalaryRuleService {
                 .thenComparing(x -> x.get("id") == null ? 0L : (Long) x.get("id")));
             row.put("expenseLines", lines);
             row.put("profit", profit);
+            row.put("settled", settled != null);
             row.put("earned", earned);
             row.put("advanceGiven", adv.given());
             row.put("advanceRepaid", adv.repaid());

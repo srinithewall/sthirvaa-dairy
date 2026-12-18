@@ -13,11 +13,13 @@ import LactationTab from '@/components/efficiency/LactationTab';
 import ExpensesTab from '@/components/efficiency/ExpensesTab';
 import CostTrackerTab from '@/components/efficiency/CostTrackerTab';
 import BreakevenTab from '@/components/efficiency/BreakevenTab';
+import SettleTab from '@/components/efficiency/SettleTab';
 import EmpReport from '@/components/EmpReport';
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'breakeven', label: 'Breakeven' },
+  { key: 'settle', label: 'Settle' },
   { key: 'reproduction', label: 'Reproduction' },
   { key: 'milk', label: 'Milk target' },
   { key: 'lactation', label: 'Lactation' },
@@ -133,11 +135,12 @@ function EfficiencyPage() {
           ))}
         </div>
 
-        {/* The milk forecast, expenses, the cost tracker and breakeven load their own data. */}
+        {/* The milk forecast, expenses, the cost tracker, breakeven and settle load their own data. */}
         {tab === 'emp' ? <EmpReport />
           : tab === 'expenses' ? <ExpensesTab />
           : tab === 'costs' ? <CostTrackerTab />
           : tab === 'breakeven' ? <BreakevenTab />
+          : tab === 'settle' ? <SettleTab />
           : error ? <div className="py-16 text-center text-danger text-[13px]">{error}</div>
           : !report ? <div className="py-16 text-center text-text3 text-[13px]">Loading…</div>
           : tab === 'reproduction' ? <ReproductionTab report={report} />

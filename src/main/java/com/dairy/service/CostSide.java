@@ -58,6 +58,11 @@ public final class CostSide {
         if (e.getQuantity() == null) e.setUnit(null);
     }
 
+    /** The cost group of a category (FEED, VET, LABOUR, DEATHS ...), as the cost tracker groups it. */
+    public static String group(String category) {
+        return CostTrackerService.groupOf(category == null ? "" : category.trim());
+    }
+
     /** The bill's feed type, or null when it is not a feed bill. */
     public static String feedType(Expense e) {
         String group = CostTrackerService.groupOf(e.getCategory() == null ? "" : e.getCategory().trim());

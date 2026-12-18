@@ -43,6 +43,7 @@ class SalaryRuleServiceTest {
     @Mock private SalaryAdvanceRepository advanceRepository;
     @Mock private IncomeRepository incomeRepository;
     @Mock private BankTransactionRepository bankRepository;
+    @Mock private com.dairy.repo.bank.MonthSettlementRepository settlementRepository;
 
     private SalaryRuleService service;
     private SalaryRule lokesh;
@@ -57,6 +58,8 @@ class SalaryRuleServiceTest {
         ReflectionTestUtils.setField(service, "advanceRepository", advanceRepository);
         ReflectionTestUtils.setField(service, "incomeRepository", incomeRepository);
         ReflectionTestUtils.setField(service, "bankRepository", bankRepository);
+        ReflectionTestUtils.setField(service, "settlementRepository", settlementRepository);
+        when(settlementRepository.findByMonth(any())).thenReturn(Optional.empty());
 
         Staff staff = new Staff();
         staff.setId(7L);
@@ -403,5 +406,20 @@ class SalaryRuleServiceTest {
         List<Map<String, Object>> shown = (List<Map<String, Object>>) entries.get(0).get("plan");
         assertEquals(18, shown.size());
         assertNull(entries.get(0).get("monthlyCut"), "cuts differ, so no single monthly figure");
+    }
+
+    @Test
+    void aSettledMonthPaysWhatWasAgreed() {
+        com.dairy.model.bank.MonthSettlement dec = new com.dairy.model.bank.MonthSettlement();
+        dec.setMonth("2026-12");
+        dec.setStaffId(7L);
+        dec.setProfit(30000.0);
+        dec.setPay(20000.0);
+        when(settlementRepository.findByMonth("2026-12")).thenReturn(Optional.of(dec));
+        when(incomeRepository.findByDateBetween(any(), any())).thenReturn(List.of());
+        when(expenseRepository.findByDateBetween(any(), any())).thenReturn(List.of());
+        Map<String, Object> row = ((List<Map<String, Object>>) service.calculate("2026-12").get("rows")).get(0);
+        assertEquals(20000L, row.get("earned"));
+        assertEquals(true, row.get("settled"));
     }
 }

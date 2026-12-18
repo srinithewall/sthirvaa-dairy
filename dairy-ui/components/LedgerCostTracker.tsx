@@ -32,7 +32,8 @@ export const ALL_MONTHS = 'ALL';
  * the line runs from the first month on record to this month. Where the money went is on the
  * Efficiency screen's Expenses tab.
  * Income received = milk payments that reached the bank + other income; the estimate uses the AMCS rate.
- * Months before the first milk payment in the bank feed have no bank record, so received = the estimate there.
+ * A month with no milk payment in the bank feed (before the first statement, or a statement not imported
+ * yet) has no bank record, so received = the estimate there, drawn as a hollow point.
  */
 export default function LedgerCostTracker({ entries, milkReceived, month }: {
   entries: TrackerEntry[]; milkReceived: TrackerMilkReceived[]; month: string;
@@ -48,18 +49,19 @@ export default function LedgerCostTracker({ entries, milkReceived, month }: {
     return out;
   }, [all, month, entries]);
 
-  // First month the bank feed has a milk payment for; earlier months fall back to the estimate.
-  const bankFrom = useMemo(() => milkReceived.map(r => r.month).sort()[0] ?? null, [milkReceived]);
+  // Months the bank feed has a milk payment for; the rest fall back to the estimate.
+  const bankMonths = useMemo(() => new Set(milkReceived.map(r => r.month)), [milkReceived]);
 
   const byMonth = useMemo(() => months.map(m => {
     const inMonth = entries.filter(e => e.date.startsWith(m));
     const expense = inMonth.filter(e => e.type === 'EXPENSE').reduce((t, e) => t + e.amount, 0);
     const other = inMonth.filter(e => e.type === 'INCOME' && e.category !== MILK).reduce((t, e) => t + e.amount, 0);
     const milkEst = inMonth.filter(e => e.type === 'INCOME' && e.category === MILK).reduce((t, e) => t + e.amount, 0);
-    const received = bankFrom == null || m < bankFrom ? other + milkEst
-      : other + milkReceived.filter(r => r.month === m).reduce((t, r) => t + r.received, 0);
-    return { month: m, expense, estimated: other + milkEst, received };
-  }), [entries, milkReceived, months, bankFrom]);
+    const fromBank = bankMonths.has(m);
+    const received = fromBank ? other + milkReceived.filter(r => r.month === m).reduce((t, r) => t + r.received, 0)
+      : other + milkEst;
+    return { month: m, expense, estimated: other + milkEst, received, fromBank };
+  }), [entries, milkReceived, months, bankMonths]);
 
   return (
     <div className="space-y-3">
@@ -71,9 +73,12 @@ export default function LedgerCostTracker({ entries, milkReceived, month }: {
               labels: byMonth.map(b => monthLabel(b.month)),
               datasets: [
                 { label: 'Expense', data: byMonth.map(b => Math.round(b.expense)), borderColor: SERIES[1], backgroundColor: SERIES[1] },
-                { label: 'Income received', data: byMonth.map(b => Math.round(b.received)), borderColor: SERIES[0], backgroundColor: SERIES[0] },
+                { label: 'Income received', data: byMonth.map(b => Math.round(b.received)), borderColor: SERIES[0], backgroundColor: SERIES[0],
+                  // no statement that month: the estimate, hollow
+                  pointBackgroundColor: byMonth.map(b => (b.fromBank ? SERIES[0] : '#ffffff')),
+                  pointBorderColor: byMonth.map(() => SERIES[0]) },
                 { label: 'Est. income', data: byMonth.map(b => Math.round(b.estimated)), borderColor: SERIES[2], backgroundColor: SERIES[2], borderDash: [6, 4] },
-              ].map(d => ({ ...d, borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: '#ffffff', pointBorderWidth: 2, tension: 0.25 })),
+              ].map(d => ({ borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: '#ffffff', pointBorderWidth: 2, tension: 0.25, ...d })),
             }}
             options={{
               responsive: true,
@@ -81,7 +86,7 @@ export default function LedgerCostTracker({ entries, milkReceived, month }: {
               interaction: { mode: 'index', intersect: false },
               plugins: {
                 legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, font: { size: 11 }, color: TEXT } },
-                tooltip: { callbacks: { label: item => ` ${item.dataset.label}: ${rupees(item.raw as number)}` } },
+                tooltip: { callbacks: { label: item => ` ${item.dataset.label}: ${rupees(item.raw as number)}${item.datasetIndex === 1 && !byMonth[item.dataIndex]?.fromBank ? ' (est.)' : ''}` } },
               },
               scales: {
                 x: { grid: { display: false }, ticks: { color: TEXT, font: { size: 11 } } },

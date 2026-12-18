@@ -74,17 +74,12 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   const carriedOut = sheet.carries.filter(c => c.fromMonth === m);
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
-      <div className="bg-white w-full max-w-sm rounded-[20px] overflow-hidden max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-4 pt-4 pb-2">
-          <div className="text-[15px] font-black text-text inline-flex items-center gap-2">
-            {monthName(m)}{locked && <Lock size={14} className="text-brand" />}
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-text3"><X size={18} /></button>
-        </div>
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
+      <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <Band title={<>{monthName(m)}{locked && <Lock size={18} />}</>} onClose={onClose} />
 
         {/* Lactation (shared) | Heifers & calves (owner): tap to list those bills */}
-        <div className="grid grid-cols-2 divide-x divide-border-custom border-y border-border-custom">
+        <div className="grid grid-cols-2 divide-x divide-border-custom border-b border-border-custom">
           <button type="button" onClick={() => onFilter('HERD')} className="p-4 text-left hover:bg-surface2">
             <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Lactation</div>
             <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut + sheet.carriedIn)}</div>
@@ -116,7 +111,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
           </div>
         )}
 
-        <div className="p-4 space-y-3">
+        <div className="p-6 space-y-3">
           <button type="button" onClick={() => setShowPay(true)}
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
             <span>Salary this month</span><span className="tabular-nums">{rupees(sheet.pay)}</span>
@@ -173,12 +168,10 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
   const open = sheet.carries.filter(c => c.toMonth > sheet.month || c.fromMonth === sheet.month);
   const topUps = sheet.topUps.filter(t => t.amount > t.recovered);
   return (
-    <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/50" onClick={e => { e.stopPropagation(); onClose(); }}>
-      <div className="bg-white w-full max-w-sm rounded-[20px] p-5" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-2">
-          <div className="text-[15px] font-black text-text">{sheet.partner ?? 'Partner'} · {monthName(sheet.month)}</div>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-text3"><X size={18} /></button>
-        </div>
+    <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={e => { e.stopPropagation(); onClose(); }}>
+      <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <Band title={sheet.partner ?? 'Salary'} onClose={onClose} />
+        <div className="p-6">
         <Step label="Milk money" value={sheet.milk} />
         <Step label="Lactation costs" value={lact} sign="− " />
         {sheet.carriedIn > 0 && <Step label="Carried in" value={sheet.carriedIn} sign="− " />}
@@ -207,7 +200,20 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
             ))}
           </div>
         )}
+        </div>
       </div>
+    </div>
+  );
+}
+
+/** The coloured band at the top of the Ledger's windows: title in white capitals, close at the right. */
+function Band({ title, onClose }: { title: React.ReactNode; onClose: () => void }) {
+  return (
+    <div className="p-6 text-center text-white flex flex-col items-center gap-2 bg-brand">
+      <div className="w-full flex justify-end mb-[-24px]">
+        <button type="button" onClick={onClose} aria-label="Close" className="text-white/80 hover:text-white"><X size={24} /></button>
+      </div>
+      <div className="text-xl font-extrabold uppercase tracking-widest inline-flex items-center gap-2">{title}</div>
     </div>
   );
 }
@@ -222,9 +228,11 @@ export function CarryDialog({ bill, month, busy, onClose, onSave }: {
   const [purpose, setPurpose] = useState(bill.description ?? '');
   const input = 'w-full bg-white border border-border-custom rounded-lg px-2.5 py-2 text-[14px] font-bold text-text';
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
-      <div className="bg-white w-full max-w-sm rounded-[20px] p-5 space-y-3" onClick={e => e.stopPropagation()}>
-        <div className="text-[14px] font-black text-text">{bill.date} · {rupees(bill.amount)}</div>
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
+      <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
+        <Band title={rupees(bill.amount)} onClose={onClose} />
+        <div className="p-6 space-y-3">
+        <div className="text-[11px] font-bold text-text3 uppercase">{bill.date}</div>
         <div className="flex gap-2">
           <div className="flex items-center flex-1 bg-white border border-border-custom rounded-lg px-2.5">
             <span className="text-text3 font-bold">₹</span>
@@ -241,6 +249,7 @@ export function CarryDialog({ bill, month, busy, onClose, onSave }: {
             className="px-4 py-2 rounded-lg bg-brand text-white text-[12px] font-black disabled:opacity-60 inline-flex items-center gap-1">
             <Check size={14} /> Carry
           </button>
+        </div>
         </div>
       </div>
     </div>

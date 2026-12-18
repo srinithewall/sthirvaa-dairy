@@ -4,11 +4,11 @@ import React, { useEffect, useState, Suspense } from 'react';
 import AppLayout from '@/components/AppLayout';
 import api from '@/lib/api';
 import { useSearchParams } from 'next/navigation';
-import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell, BarChart3, StickyNote, Paperclip, ArrowRight, Lock } from 'lucide-react';
+import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell, BarChart3, StickyNote, Paperclip, ArrowRight, Lock, Handshake } from 'lucide-react';
 import { useNotification } from '@/components/NotificationContext';
 import Link from 'next/link';
 import ExpenseAttachmentsModal, { ATTACHMENT_ACCEPT, checkFiles, uploadExpenseAttachment } from '@/components/ExpenseAttachments';
-import PartnerAccounts, { CarryDialog, MeetingReminder, usePartnerSheet } from '@/components/ledger/PartnerAccounts';
+import SettlementWindow, { CarryDialog, useMeetingDue, usePartnerSheet } from '@/components/ledger/PartnerAccounts';
 import ExpenseFeedFields, { EMPTY_FEED_INFO, FeedInfo, feedInfoOf, feedPayload, feedTypeLabel, isFeedCategory, unitLabel } from '@/components/ExpenseFeedFields';
 
 interface Category {
@@ -96,6 +96,8 @@ function LedgerPage() {
   const [paidBy, setPaidBy] = useState<string>('');
   const [unaccounted, setUnaccounted] = useState(false);
   const [feedInfo, setFeedInfo] = useState<FeedInfo>(EMPTY_FEED_INFO);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [showSettle, setShowSettle] = useState(false);
   const [sideFilter, setSideFilter] = useState<'ALL' | 'HERD' | 'YOUNG'>('ALL');
   const [carryFor, setCarryFor] = useState<Transaction | null>(null);
   // Off: the regular entries. On: only the unaccounted expenses (they never count in totals).
@@ -284,7 +286,9 @@ function LedgerPage() {
     : [...listedByDate].sort((a, b) => sortBy === 'AMOUNT_DESC' ? b.amount - a.amount : a.amount - b.amount);
 
   // Partner accounts for the month in view (cattle only): each bill's side, carry-forwards, the meeting lock.
-  const partnerMonth = filterMonth !== 'ALL' && segmentFilter !== 'POULTRY' ? filterMonth : null;
+  const meetingDue = useMeetingDue();
+  const partnerMonth = segmentFilter === 'POULTRY' ? null
+    : filterMonth !== 'ALL' ? filterMonth : meetingDue ?? new Date().toISOString().slice(0, 7);
   const ps = usePartnerSheet(partnerMonth, history);
   const sides = ps.sheet?.sides ?? {};
   const monthLocked = !!ps.sheet?.settled;
@@ -402,7 +406,7 @@ function LedgerPage() {
       setSelectedHerdId('');
       setPaidBy('');
       setUnaccounted(false);
-      setFeedInfo(EMPTY_FEED_INFO);
+      setFeedInfo(EMPTY_FEED_INFO); setMoreOpen(false);
       setDate(new Date().toISOString().split('T')[0]);
       fetchData();
     } catch (err: any) {
@@ -446,7 +450,7 @@ function LedgerPage() {
       setSelectedHerdId('');
       setPaidBy('');
       setUnaccounted(false);
-      setFeedInfo(EMPTY_FEED_INFO);
+      setFeedInfo(EMPTY_FEED_INFO); setMoreOpen(false);
       setDate(new Date().toISOString().split('T')[0]);
       fetchData();
     } catch (err: any) {
@@ -576,6 +580,13 @@ function LedgerPage() {
               INCOME
             </button>
           </div>
+          {segmentFilter !== 'POULTRY' && (
+            <button type="button" onClick={() => setShowSettle(true)} aria-label="Settlement" title={meetingDue ? `Monthly meeting · ${meetingDue}` : 'Settlement'}
+              className="absolute top-0 right-12 sm:relative sm:top-auto sm:right-auto w-11 h-11 bg-white rounded-xl border border-border-custom shadow-sm inline-flex items-center justify-center text-brand hover:bg-surface2">
+              {monthLocked ? <Lock size={18} /> : <Handshake size={18} />}
+              {meetingDue && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-danger" />}
+            </button>
+          )}
           {/* Cost tracker report: top right of the header (pinned to the corner on phones) */}
           <Link href="/efficiency?tab=cost" title="Cost (Efficiency)" aria-label="Cost, under Efficiency"
             className="absolute top-0 right-0 sm:static w-11 h-11 bg-white rounded-xl border border-border-custom shadow-sm inline-flex items-center justify-center text-brand hover:bg-surface2">
@@ -673,8 +684,10 @@ function LedgerPage() {
           )}
         </div>
 
-        {segmentFilter !== 'POULTRY' && <MeetingReminder onOpen={m => { setFilterMonth(m); setActiveTab('EXPENSE'); }} />}
-        {partnerMonth && <PartnerAccounts ps={ps} isAdmin={isAdmin} />}
+        {showSettle && ps.sheet && (
+          <SettlementWindow ps={ps} isAdmin={isAdmin} onClose={() => setShowSettle(false)}
+            onFilter={side => { setFilterMonth(ps.sheet!.month); setSideFilter(side); setActiveTab('EXPENSE'); setShowSettle(false); }} />
+        )}
 
         {/* Paid By Settlement Summary */}
         {/* Everyone still owed money */}
@@ -803,13 +816,11 @@ function LedgerPage() {
               <History size={16} className="text-brand" /> Recent Transactions
             </h3>
             <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
-            {ps.sheet && activeTab === 'EXPENSE' && (
-              <div className="flex rounded-lg border border-border-custom overflow-hidden" role="group" aria-label="Side">
-                {([['ALL', 'All'], ['HERD', 'Lactation'], ['YOUNG', 'Heifers']] as const).map(([k, label]) => (
-                  <button key={k} type="button" onClick={() => setSideFilter(k)}
-                    className={`px-2.5 py-1.5 text-[11px] font-black ${sideFilter === k ? 'bg-[#1b4332] text-white' : 'bg-white text-text2'}`}>{label}</button>
-                ))}
-              </div>
+            {sideFilter !== 'ALL' && (
+              <button type="button" onClick={() => setSideFilter('ALL')}
+                className="px-2.5 py-1.5 rounded-lg bg-[#1b4332] text-white text-[11px] font-black inline-flex items-center gap-1">
+                {sideFilter === 'YOUNG' ? 'Heifers' : 'Lactation'} <X size={12} />
+              </button>
             )}
             <select value={sortBy} onChange={e => setSortBy(e.target.value as typeof sortBy)} aria-label="Sort transactions"
               className="bg-white border border-border-custom text-text2 text-[12px] font-bold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand/30">
@@ -884,12 +895,7 @@ function LedgerPage() {
                           {feedTypeLabel(item.feedType)}{item.quantity ? ` · ${item.quantity} ${unitLabel(item.unit)}` : ''}
                         </span>
                       )}
-                      {(sideOf(item) === 'YOUNG' || sideOf(item) === 'HERD' || sideOf(item) === 'PARTNER') && (
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${sideOf(item) === 'YOUNG' ? 'bg-amber-400/15 text-amber-800' : 'bg-brand/10 text-brand'}`}>
-                          {sideOf(item) === 'YOUNG' ? 'Heifers' : 'Lactation'}
-                        </span>
-                      )}
-                      {item.type === 'EXPENSE' && monthLocked && <Lock size={11} className="text-text3" aria-label="Locked" />}
+
                       {item.unaccounted && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-400/15 text-amber-700"
                           title="Not taken off the profit when salaries are worked out">
@@ -928,7 +934,8 @@ function LedgerPage() {
                         setSelectedHerdId(item.herdId ? item.herdId.toString() : 'ALL');
                         setPaidBy((item as any).paidBy || '');
                         setUnaccounted(!!item.unaccounted);
-                        setFeedInfo(feedInfoOf(item));
+                        setFeedInfo(feedInfoOf(item, sideOf(item) === 'YOUNG' ? 'YOUNG' : 'HERD'));
+                        setMoreOpen(false);
                         setEntrySegment(segmentOf(item));
                       }}
                       className="p-2 bg-surface2 sm:bg-transparent hover:bg-white rounded-lg text-text3 hover:text-brand transition-colors"
@@ -964,7 +971,7 @@ function LedgerPage() {
           <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl">
             <div className={`p-6 text-center text-white flex flex-col items-center gap-2 ${ (selectedCategory?.type || editingTransaction?.type) === 'EXPENSE' ? 'bg-danger' : 'bg-brand'}`}>
               <div className="w-full flex justify-end mb-[-24px]">
-                <button onClick={() => { setSelectedCategory(null); setEditingTransaction(null); setUnaccounted(false); setFeedInfo(EMPTY_FEED_INFO); setPendingFiles([]); }} className="text-white/80 hover:text-white"><X size={24}/></button>
+                <button onClick={() => { setSelectedCategory(null); setEditingTransaction(null); setUnaccounted(false); setFeedInfo(EMPTY_FEED_INFO); setMoreOpen(false); setPendingFiles([]); }} className="text-white/80 hover:text-white"><X size={24}/></button>
               </div>
               <div className="text-xl font-extrabold uppercase tracking-widest">
                 {editingTransaction ? 'Edit Record' : selectedCategory?.name}
@@ -1047,29 +1054,32 @@ function LedgerPage() {
               )}
 
               {((selectedCategory?.type || editingTransaction?.type) === 'EXPENSE') && (
-                <label className="mb-6 flex items-start gap-3 cursor-pointer">
-                  <input type="checkbox" checked={unaccounted} onChange={e => setUnaccounted(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#1b4332]" />
-                  <span>
-                    <span className="block text-[11px] font-bold text-text2 uppercase">Unaccounted</span>
-                    <span className="block text-[11px] text-text3">Left out of the expenses used to work out staff salaries</span>
-                  </span>
-                </label>
-              )}
-
-              {((selectedCategory?.type || editingTransaction?.type) === 'EXPENSE') && (
                 <div className="mb-6">
-                  <label className="block text-[11px] font-bold text-text3 uppercase mb-2">Bills / Receipts (Optional)</label>
-                  {editingTransaction ? (
-                    <button type="button" onClick={() => setAttachmentsFor(editingTransaction)}
-                      className="w-full py-2 rounded-lg border border-dashed border-border-custom text-[12px] font-bold text-text2 hover:text-danger flex items-center justify-center gap-2">
-                      <Paperclip size={14} />
-                      {(editingTransaction.attachmentCount ?? 0) > 0 ? `View / add (${editingTransaction.attachmentCount} attached)` : 'Add attachments'}
-                    </button>
-                  ) : (
-                    <>
-                      <label className="w-full py-2 rounded-lg border border-dashed border-border-custom text-[12px] font-bold text-text2 hover:text-danger flex items-center justify-center gap-2 cursor-pointer">
-                        <Paperclip size={14} /> Attach files
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={unaccounted} onChange={e => setUnaccounted(e.target.checked)}
+                        className="w-4 h-4 accent-[#1b4332]" />
+                      <span className="text-[11px] font-bold text-text2 uppercase">Unaccounted</span>
+                    </label>
+                    {editingTransaction ? (
+                      <button type="button" onClick={() => setAttachmentsFor(editingTransaction)} aria-label="Bills and receipts"
+                        className="relative p-2 rounded-lg border border-border-custom text-text2 hover:text-brand">
+                        <Paperclip size={15} />
+                        {(editingTransaction.attachmentCount ?? 0) > 0 && (
+                          <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-brand text-white text-[10px] font-black leading-4 text-center">
+                            {editingTransaction.attachmentCount}
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <label aria-label="Attach bills and receipts"
+                        className="relative p-2 rounded-lg border border-border-custom text-text2 hover:text-brand cursor-pointer">
+                        <Paperclip size={15} />
+                        {pendingFiles.length > 0 && (
+                          <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-brand text-white text-[10px] font-black leading-4 text-center">
+                            {pendingFiles.length}
+                          </span>
+                        )}
                         <input type="file" multiple accept={ATTACHMENT_ACCEPT} className="hidden"
                           onChange={e => {
                             const picked = checkFiles(Array.from(e.target.files ?? []), showToast);
@@ -1077,18 +1087,31 @@ function LedgerPage() {
                             e.target.value = '';
                           }} />
                       </label>
-                      {pendingFiles.length > 0 && (
-                        <ul className="mt-2 space-y-1">
-                          {pendingFiles.map((f, i) => (
-                            <li key={`${f.name}-${i}`} className="flex items-center gap-2 text-[12px] text-text2">
-                              <span className="flex-1 truncate">{f.name}</span>
-                              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPendingFiles(prev => prev.filter((_, j) => j !== i))}
-                                className="text-text3 hover:text-danger"><X size={14} /></button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </>
+                    )}
+                    <div className="flex-1" />
+                    <button type="button" onClick={() => setMoreOpen(o => !o)} aria-label="More" aria-expanded={moreOpen}
+                      className="p-2 rounded-lg text-text3 hover:text-brand">
+                      <ChevronDown size={16} className={`transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
+                  {moreOpen && (
+                    <select value={feedInfo.herdSide === 'YOUNG' ? 'YOUNG' : 'HERD'} aria-label="Lactation or heifers"
+                      onChange={e => setFeedInfo({ ...feedInfo, herdSide: e.target.value as 'HERD' | 'YOUNG' })}
+                      className="mt-3 w-full text-sm font-bold text-text border-b border-border-custom outline-none py-1 bg-white">
+                      <option value="HERD">Lactation</option>
+                      <option value="YOUNG">Heifers</option>
+                    </select>
+                  )}
+                  {!editingTransaction && pendingFiles.length > 0 && (
+                    <ul className="mt-2 space-y-1">
+                      {pendingFiles.map((f, i) => (
+                        <li key={`${f.name}-${i}`} className="flex items-center gap-2 text-[12px] text-text2">
+                          <span className="flex-1 truncate">{f.name}</span>
+                          <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPendingFiles(prev => prev.filter((_, j) => j !== i))}
+                            className="text-text3 hover:text-danger"><X size={14} /></button>
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
               )}

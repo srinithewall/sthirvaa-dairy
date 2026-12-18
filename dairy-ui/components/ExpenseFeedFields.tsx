@@ -7,11 +7,12 @@ export interface FeedInfo {
   feedType: string | null;
   quantity: string;
   unit: string;
-  /** HERD (milking and dry cows), YOUNG (calves and heifers) or AUTO (worked out from the bill). */
-  herdSide: 'AUTO' | 'HERD' | 'YOUNG';
+  /** HERD (lactation: milking and dry cows) or YOUNG (heifers and calves). */
+  herdSide: 'HERD' | 'YOUNG';
 }
 
-export const EMPTY_FEED_INFO: FeedInfo = { feedType: null, quantity: '', unit: 'BAG', herdSide: 'AUTO' };
+/** New bills are the lactation side's unless changed (calf feed switches to heifers). */
+export const EMPTY_FEED_INFO: FeedInfo = { feedType: null, quantity: '', unit: 'BAG', herdSide: 'HERD' };
 
 export const FEED_TYPES: [string, string][] = [
   ['CONCENTRATE', 'Concentrate'],
@@ -32,13 +33,14 @@ export const unitLabel = (u?: string | null) => (u ? UNIT_LABEL[u] ?? u.toLowerC
 export const isFeedCategory = (name?: string | null) =>
   !!name && /feed|fodder|mineral|silage|hay|straw|concentrate|grass|calcium|bran|cake/i.test(name);
 
-/** From a saved bill, for the edit form. */
-export function feedInfoOf(e: { feedType?: string | null; quantity?: number | null; unit?: string | null; herdSide?: string | null }): FeedInfo {
+/** From a saved bill, for the edit form; `side` is where the bill counts now when none was picked. */
+export function feedInfoOf(e: { feedType?: string | null; quantity?: number | null; unit?: string | null; herdSide?: string | null },
+                           side: 'HERD' | 'YOUNG' = 'HERD'): FeedInfo {
   return {
     feedType: e.feedType ?? null,
     quantity: e.quantity != null ? String(e.quantity) : '',
     unit: e.unit ?? 'BAG',
-    herdSide: e.herdSide === 'HERD' || e.herdSide === 'YOUNG' ? e.herdSide : 'AUTO',
+    herdSide: e.herdSide === 'HERD' || e.herdSide === 'YOUNG' ? e.herdSide : side,
   };
 }
 
@@ -70,7 +72,7 @@ export default function ExpenseFeedFields({ value, onChange, feed, amount }: {
           <div className="flex flex-wrap gap-1.5">
             {FEED_TYPES.map(([k, label]) => (
               <button key={k} type="button" className={chip(value.feedType === k)}
-                onClick={() => set({ feedType: value.feedType === k ? null : k })}>{label}</button>
+                onClick={() => set(value.feedType === k ? { feedType: null } : k === 'CALF_FEED' ? { feedType: k, herdSide: 'YOUNG' } : { feedType: k })}>{label}</button>
             ))}
           </div>
           <div className="mt-3 flex items-center gap-2">
@@ -89,14 +91,6 @@ export default function ExpenseFeedFields({ value, onChange, feed, amount }: {
           </div>
         </div>
       )}
-      <div className="mb-6">
-        <label className="block text-[11px] font-bold text-text3 uppercase mb-2">For</label>
-        <div className="grid grid-cols-3 gap-1.5">
-          {([['AUTO', 'Auto'], ['HERD', 'Milking herd'], ['YOUNG', 'Calves & heifers']] as const).map(([k, label]) => (
-            <button key={k} type="button" className={chip(value.herdSide === k)} onClick={() => set({ herdSide: k })}>{label}</button>
-          ))}
-        </div>
-      </div>
     </>
   );
 }

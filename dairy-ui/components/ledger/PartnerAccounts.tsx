@@ -47,26 +47,21 @@ export function usePartnerSheet(month: string | null, refresh: unknown) {
 }
 export type PartnerSheet = ReturnType<typeof usePartnerSheet>;
 
-/** From the 6th, a reminder while last month's meeting isn't ticked. */
-export function MeetingReminder({ onOpen }: { onOpen: (m: string) => void }) {
+/** From the 6th: last month (YYYY-MM) while its monthly meeting isn't ticked, else null. */
+export function useMeetingDue() {
   const [due, setDue] = useState<string | null>(null);
   useEffect(() => {
     if (new Date().getDate() < 6) return;
     const last = shiftMonth(thisMonth(), -1);
     api.get(`/settlement/${last}`).then(r => setDue(r.data.settled ? null : last)).catch(() => setDue(null));
   }, []);
-  if (!due) return null;
-  return (
-    <button type="button" onClick={() => onOpen(due)}
-      className="w-full mb-4 px-4 py-3 rounded-radius-custom-lg border border-amber-400/40 bg-amber-400/10 text-left flex items-center justify-between gap-3">
-      <span className="text-[13px] font-black text-amber-800">Monthly meeting · {monthName(due)}</span>
-      <ArrowRight size={16} className="text-amber-800" />
-    </button>
-  );
+  return due;
 }
 
-/** Strip, carry-forwards, salary and meeting tick for the month in view. */
-export default function PartnerAccounts({ ps, isAdmin }: { ps: PartnerSheet; isAdmin: boolean }) {
+/** The settlement window: Lactation | Heifers totals, carry-forwards, salary, monthly meeting tick. */
+export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
+  ps: PartnerSheet; isAdmin: boolean; onClose: () => void; onFilter: (side: 'HERD' | 'YOUNG') => void;
+}) {
   const { sheet, busy, err, act } = ps;
   const [showPay, setShowPay] = useState(false);
   const [tick, setTick] = useState(false);
@@ -79,85 +74,89 @@ export default function PartnerAccounts({ ps, isAdmin }: { ps: PartnerSheet; isA
   const carriedOut = sheet.carries.filter(c => c.fromMonth === m);
 
   return (
-    <div className="bg-white rounded-radius-custom-lg border border-border-custom shadow-sm mb-4 overflow-hidden">
-      {/* Lactation (shared) | Heifers & calves (owner) */}
-      <div className="grid grid-cols-2 divide-x divide-border-custom">
-        <div className="p-4">
-          <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Lactation</div>
-          <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut + sheet.carriedIn)}</div>
-        </div>
-        <div className="p-4">
-          <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Heifers &amp; calves</div>
-          <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.youngBills)}</div>
-        </div>
-      </div>
-
-      {/* Carried in and out */}
-      {(carriedIn.length > 0 || carriedOut.length > 0) && (
-        <div className="border-t border-border-custom px-4 py-2">
-          {[...carriedIn.map(c => ({ c, dir: 'in' as const })), ...carriedOut.map(c => ({ c, dir: 'out' as const }))].map(({ c, dir }) => (
-            <div key={`${dir}${c.id}`} className="flex items-center gap-2 py-1.5 text-[12px] font-bold text-text">
-              <span className={`w-6 text-center font-black ${dir === 'in' ? 'text-danger' : 'text-brand'}`}>{dir === 'in' ? '+' : '−'}</span>
-              <div className="flex-1 min-w-0">
-                <div className="truncate">{c.purpose || '—'}</div>
-                <div className="text-[11px] text-text3">{c.sourceDate ?? ''} · {monthName(c.fromMonth)} → {monthName(c.toMonth)}</div>
-              </div>
-              <span className="tabular-nums">{rupees(c.amount)}</span>
-              {!locked && dir === 'out' && (
-                <button type="button" aria-label="Remove carry-forward" disabled={busy}
-                  onClick={() => act(() => api.delete(`/settlement/${m}/carry/${c.id}`))} className="p-1 text-text3 hover:text-danger">
-                  <Trash2 size={13} />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Salary + meeting */}
-      <div className="border-t border-border-custom p-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setShowPay(true)}
-          className="px-3 py-2 rounded-lg border border-border-custom text-[12px] font-black text-text hover:border-brand">
-          Salary this month · {rupees(sheet.pay)}
-        </button>
-        <div className="flex-1" />
-        {locked ? (
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-black text-brand"><Lock size={13} /> Meeting held</span>
-            {isAdmin && sheet.canReopen && (
-              <button type="button" disabled={busy} onClick={() => act(() => api.delete(`/settlement/${m}/settle`))}
-                className="px-2.5 py-1.5 rounded-lg border border-border-custom text-[12px] font-bold text-text2 inline-flex items-center gap-1">
-                <Unlock size={13} /> Unlock
-              </button>
-            )}
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <div className="bg-white w-full max-w-sm rounded-[20px] overflow-hidden max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 pt-4 pb-2">
+          <div className="text-[15px] font-black text-text inline-flex items-center gap-2">
+            {monthName(m)}{locked && <Lock size={14} className="text-brand" />}
           </div>
-        ) : (
-          <label className="inline-flex items-center gap-2 text-[12px] font-black text-text cursor-pointer">
-            <input type="checkbox" checked={tick} onChange={e => setTick(e.target.checked)} className="w-4 h-4 accent-[#1b4332]" />
-            Monthly meeting held
-          </label>
-        )}
-      </div>
-      {locked && sheet.settled?.notes && (
-        <div className="px-4 pb-3 text-[12px] font-bold text-text2 whitespace-pre-wrap">{sheet.settled.notes}</div>
-      )}
-      {locked && (
-        <div className="px-4 pb-3 text-[11px] font-bold text-text3">
-          {sheet.settled!.by} · {new Date(sheet.settled!.at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+          <button type="button" onClick={onClose} aria-label="Close" className="text-text3"><X size={18} /></button>
         </div>
-      )}
-      {!locked && tick && (
-        <div className="px-3 pb-3 space-y-2">
-          <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Notes" aria-label="Meeting notes"
-            className="w-full bg-surface2 border border-border-custom rounded-lg px-3 py-2 text-[13px] text-text" />
-          <button type="button" disabled={busy} onClick={() => act(() => api.post(`/settlement/${m}/settle`, { notes }))}
-            className="w-full py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">
-            <Lock size={14} /> Lock {monthName(m)}
+
+        {/* Lactation (shared) | Heifers & calves (owner): tap to list those bills */}
+        <div className="grid grid-cols-2 divide-x divide-border-custom border-y border-border-custom">
+          <button type="button" onClick={() => onFilter('HERD')} className="p-4 text-left hover:bg-surface2">
+            <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Lactation</div>
+            <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut + sheet.carriedIn)}</div>
+          </button>
+          <button type="button" onClick={() => onFilter('YOUNG')} className="p-4 text-left hover:bg-surface2">
+            <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Heifers</div>
+            <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.youngBills)}</div>
           </button>
         </div>
-      )}
-      {err && <div className="px-4 pb-3 text-[12px] font-bold text-danger">{err}</div>}
 
+        {(carriedIn.length > 0 || carriedOut.length > 0) && (
+          <div className="border-b border-border-custom px-4 py-2">
+            {[...carriedIn.map(c => ({ c, dir: 'in' as const })), ...carriedOut.map(c => ({ c, dir: 'out' as const }))].map(({ c, dir }) => (
+              <div key={`${dir}${c.id}`} className="flex items-center gap-2 py-1.5 text-[12px] font-bold text-text">
+                <span className={`w-5 text-center font-black ${dir === 'in' ? 'text-danger' : 'text-brand'}`}>{dir === 'in' ? '+' : '−'}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="truncate">{c.purpose || '—'}</div>
+                  <div className="text-[11px] text-text3">{c.sourceDate ?? ''} · {monthName(c.fromMonth)} → {monthName(c.toMonth)}</div>
+                </div>
+                <span className="tabular-nums">{rupees(c.amount)}</span>
+                {!locked && dir === 'out' && (
+                  <button type="button" aria-label="Remove carry-forward" disabled={busy}
+                    onClick={() => act(() => api.delete(`/settlement/${m}/carry/${c.id}`))} className="p-1 text-text3 hover:text-danger">
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="p-4 space-y-3">
+          <button type="button" onClick={() => setShowPay(true)}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
+            <span>Salary this month</span><span className="tabular-nums">{rupees(sheet.pay)}</span>
+          </button>
+
+          {locked ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-black text-brand"><Check size={15} /> Monthly meeting held</span>
+                {isAdmin && sheet.canReopen && (
+                  <button type="button" disabled={busy} onClick={() => act(() => api.delete(`/settlement/${m}/settle`))}
+                    aria-label="Unlock" className="p-2 rounded-lg border border-border-custom text-text2"><Unlock size={14} /></button>
+                )}
+              </div>
+              {sheet.settled?.notes && <div className="text-[12px] font-bold text-text2 whitespace-pre-wrap">{sheet.settled.notes}</div>}
+              <div className="text-[11px] font-bold text-text3">
+                {sheet.settled!.by} · {new Date(sheet.settled!.at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+              </div>
+            </div>
+          ) : (
+            <>
+              <label className="flex items-center gap-2 text-[13px] font-black text-text cursor-pointer">
+                <input type="checkbox" checked={tick} onChange={e => setTick(e.target.checked)} className="w-4 h-4 accent-[#1b4332]" />
+                Monthly meeting held
+              </label>
+              {tick && (
+                <>
+                  <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Notes" aria-label="Meeting notes"
+                    className="w-full bg-surface2 border border-border-custom rounded-lg px-3 py-2 text-[13px] text-text" />
+                  <button type="button" disabled={busy} onClick={() => act(() => api.post(`/settlement/${m}/settle`, { notes }))}
+                    className="w-full py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">
+                    <Lock size={14} /> Lock
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          {err && <div className="text-[12px] font-bold text-danger">{err}</div>}
+        </div>
+      </div>
       {showPay && <PayModal sheet={sheet} onClose={() => setShowPay(false)} />}
     </div>
   );
@@ -174,7 +173,7 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
   const open = sheet.carries.filter(c => c.toMonth > sheet.month || c.fromMonth === sheet.month);
   const topUps = sheet.topUps.filter(t => t.amount > t.recovered);
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/50" onClick={e => { e.stopPropagation(); onClose(); }}>
       <div className="bg-white w-full max-w-sm rounded-[20px] p-5" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-2">
           <div className="text-[15px] font-black text-text">{sheet.partner ?? 'Partner'} · {monthName(sheet.month)}</div>

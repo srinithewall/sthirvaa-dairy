@@ -333,6 +333,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
         )}
 
         <div className="p-6 space-y-3">
+          {view === 'HERD' && (<>
           <button type="button" onClick={() => setShowPay(true)}
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
             <span>Partner Share</span><span className="tabular-nums">{shareNow > 0 ? rupees(shareNow) : ''}</span>
@@ -384,6 +385,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
               </div>
             );
           })()}
+          </>)}
 
           {locked ? (
             <div className="space-y-1.5">
@@ -443,7 +445,7 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={e => { e.stopPropagation(); onClose(); }}>
       <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <Band title={sheet.partner ?? 'Partner Share'} onClose={onClose} />
+        <Band title={`${sheet.partner ?? 'Partner Share'} · ${monthName(sheet.month)}`} onClose={onClose} />
         <div className="p-6">
         <Step label="Milk money" value={sheet.milk} />
         <Step label="Lactation costs" value={lact} sign="− " />

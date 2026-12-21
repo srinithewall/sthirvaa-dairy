@@ -24,20 +24,14 @@ class SettlementServiceTest {
     }
 
     @Test
-    void minimumTopUpIsCarriedForwardAndRecoveredLater() {
-        // Profit 24,000: half is 12,000, paid 20,000, 8,000 owed back.
+    void theMinimumIsOnlyRecommendedNeverForced() {
+        // Profit 24,000: half is 12,000 and that is the pay; nothing is topped up or owed back.
         Pay low = SettlementService.pay(75000, 51000, 0, 0, 50, 20000, 0);
         assertEquals(12000, low.share());
-        assertEquals(20000, low.pay());
-        assertEquals(8000, low.topUpAdded());
-        // Next month half is 25,000: 5,000 over the minimum goes back.
-        Pay next = SettlementService.pay(100000, 50000, 0, 0, 50, 20000, 8000);
-        assertEquals(5000, next.topUpRecovered());
-        assertEquals(20000, next.pay());
-        // And the rest the month after.
-        Pay after = SettlementService.pay(120000, 50000, 0, 0, 50, 20000, 3000);
-        assertEquals(3000, after.topUpRecovered());
-        assertEquals(32000, after.pay());
+        assertEquals(12000, low.pay());
+        assertEquals(0, low.topUpAdded());
+        // A loss pays nothing.
+        assertEquals(0, SettlementService.pay(70000, 103535, 0, 0, 50, 20000, 0).pay());
     }
 
     @Test

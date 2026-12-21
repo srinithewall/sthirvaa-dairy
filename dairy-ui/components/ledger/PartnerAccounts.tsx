@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Ban, Check, ChevronLeft, ChevronRight, Link2, ListTree, Lock, Undo2, Unlock, Wand2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Check, ChevronLeft, ChevronRight, Link2, ListTree, Lock, Undo2, Unlock, Wallet, Wand2, X } from 'lucide-react';
 import api from '@/lib/api';
 
 /** The partner accounts for one month (see SettlementService): sides, carry-forwards, pay, meeting lock. */
@@ -97,6 +97,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
   const [showPay, setShowPay] = useState(false);
   const [cancelling, setCancelling] = useState<Carry | null>(null);
   const [billOf, setBillOf] = useState<Carry | null>(null);
+  const [payConfirm, setPayConfirm] = useState(false);
   const [tick, setTick] = useState(false);
   const [notes, setNotes] = useState('');
   const [breakdown, setBreakdown] = useState(false);
@@ -104,7 +105,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
   const [picked, setPicked] = useState<number[]>([]);
   const [expenseIn, setExpenseIn] = useState('');
   const [view, setView] = useState<'HERD' | 'YOUNG'>('HERD');
-  useEffect(() => { setTick(false); setNotes(''); setBreakdown(false); setCarryAmt(''); setPicked([]); setExpenseIn(''); }, [sheet?.month]);
+  useEffect(() => { setTick(false); setNotes(''); setBreakdown(false); setCarryAmt(''); setPicked([]); setExpenseIn(''); setPayConfirm(false); }, [sheet?.month]);
   if (!sheet) return null;
   const m = sheet.month;
   const locked = !!sheet.settled;
@@ -336,8 +337,39 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
             <span>Partner Share</span><span className="tabular-nums">{shareNow > 0 ? rupees(shareNow) : ''}</span>
           </button>
-          {(sheet.paidToPartner ?? []).length > 0 && (() => {
+          {(() => {
             const balance = Math.max(0, shareNow) - (sheet.partnerPaid ?? 0);
+            const last = `${m}-${String(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate()).padStart(2, '0')}`;
+            const today = new Date().toISOString().slice(0, 10);
+            const payDate = today < last ? today : last;
+            const canPay = !locked && !!sheet.monthOver && balance > 0;
+            const payButton = (
+              <div className="flex gap-2">
+                <button type="button" disabled={!canPay || busy}
+                  title={!sheet.monthOver ? `From ${dayMonth(last)}` : undefined}
+                  onClick={() => setPayConfirm(true)}
+                  className="flex-1 py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-40 inline-flex items-center justify-center gap-2">
+                  <Wallet size={15} /> Pay {balance > 0 ? rupees(balance) : ''}
+                </button>
+                {payConfirm && canPay && (
+                  <button type="button" disabled={busy} aria-label={`Confirm pay ${rupees(balance)} on ${dayMonth(payDate)}`}
+                    onClick={async () => {
+                      const ok = await act(async () => {
+                        await api.post('/expenses', {
+                          category: 'Salary', amount: balance, date: payDate, segment: 'CATTLE',
+                          description: `${sheet.partner ?? 'Partner'} Salary ${monthName(m)}`,
+                        });
+                        return api.get(`/settlement/${m}`);
+                      });
+                      if (ok) setPayConfirm(false);
+                    }}
+                    className="px-3 rounded-lg border-2 border-brand text-brand text-[12px] font-black inline-flex items-center gap-1">
+                    <Check size={14} /> {dayMonth(payDate)}
+                  </button>
+                )}
+              </div>
+            );
+            if ((sheet.paidToPartner ?? []).length === 0) return payButton;
             return (
               <div className="px-3 space-y-1 text-[13px] font-bold">
                 {(sheet.paidToPartner ?? []).map(p => (
@@ -348,6 +380,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
                 <div className={`flex justify-between pt-1 border-t border-border-custom font-black ${balance > 0 ? 'text-danger' : 'text-text3'}`}>
                   <span>Balance</span><span className="tabular-nums">{balance === 0 ? '' : `${balance < 0 ? '−' : ''}${rupees(Math.abs(balance))}`}</span>
                 </div>
+                {balance > 0 && <div className="pt-1">{payButton}</div>}
               </div>
             );
           })()}

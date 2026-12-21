@@ -55,16 +55,15 @@ public class SettlementService {
     record Pay(double profit, double share, double pay, double topUpAdded, double topUpRecovered) {}
 
     /**
-     * Share of the profit, never under the minimum: a top-up is owed back, and is recovered from a
-     * month whose share is above the minimum (as much as that month has over it).
+     * The partner's pay is their share of the profit. The rule's minimum (e.g. Rs 20,000) is only the
+     * recommended pay agreed between the partners: reached by carrying bills to the next month (the
+     * settlement window's wand), never forced here, so no top-up is added or recovered.
      */
     static Pay pay(double milk, double herdBills, double carriedIn, double carriedOut,
                    double sharePercent, double minimum, double owedBefore) {
         double profit = Math.round(milk) - Math.round(herdBills - carriedOut + carriedIn);
         double share = Math.round(Math.max(0, profit) * sharePercent / 100.0);
-        if (share < minimum) return new Pay(profit, share, minimum, minimum - share, 0);
-        double recovered = Math.min(share - minimum, Math.max(0, owedBefore));
-        return new Pay(profit, share, share - recovered, 0, recovered);
+        return new Pay(profit, share, share, 0, 0);
     }
 
     /**

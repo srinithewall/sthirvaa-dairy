@@ -48,6 +48,13 @@ public class SettlementController {
         return settlementService.carriedIn(month, body);
     }
 
+    /** The original bill behind a carried-in line: store bill lines, payments, balance. */
+    @GetMapping("/carry/{id}/bill")
+    @PreAuthorize("@ss.can('LEDGER', 'VIEW')")
+    public Map<String, Object> billOf(@PathVariable Long id) {
+        return settlementService.billOf(id);
+    }
+
     /** What cancelling it would do: per month, lactation costs and pay now and after. */
     @GetMapping("/carry/{id}/cancel-preview")
     @PreAuthorize("hasRole('ADMIN')")

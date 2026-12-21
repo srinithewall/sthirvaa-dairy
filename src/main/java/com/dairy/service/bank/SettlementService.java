@@ -10,6 +10,9 @@ import com.dairy.repo.*;
 import com.dairy.repo.bank.CarryForwardRepository;
 import com.dairy.repo.bank.MonthSettlementRepository;
 import com.dairy.repo.bank.SalaryRuleRepository;
+import com.dairy.repo.store.StorePurchaseRepository;
+import com.dairy.model.store.StorePurchase;
+import com.dairy.model.store.StorePurchaseLine;
 import com.dairy.service.CostSide;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
@@ -44,6 +47,7 @@ public class SettlementService {
     @Autowired private HerdEventRepository herdEventRepository;
     @Autowired private StaffRepository staffRepository;
     @Autowired private SalaryRuleRepository ruleRepository;
+    @Autowired(required = false) private StorePurchaseRepository purchaseRepository;
     @Autowired private CarryForwardRepository carryRepository;
     @Autowired private MonthSettlementRepository settlementRepository;
 
@@ -379,6 +383,75 @@ public class SettlementService {
         c.setCreatedBy(currentUser());
         carryRepository.save(c);
         return sheet(month);
+    }
+
+    private static final java.util.regex.Pattern BILL_NO =
+            java.util.regex.Pattern.compile("bill\\s*no\\.?\\s*[:#-]?\\s*(\\w+)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static String billNoOf(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = BILL_NO.matcher(text);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * The original bill behind a carried-in line: the supplier's bill from the store (by its bill number in the
+     * description) with its lines, every ledger payment that names that bill, and the balance left.
+     */
+    public Map<String, Object> billOf(Long carryId) {
+        CarryForward c = carryRepository.findById(carryId).orElseThrow(() -> new NoSuchElementException("Not found"));
+        Expense e = c.getExpenseId() == null ? null : expenseRepository.findById(c.getExpenseId()).orElse(null);
+        String billNo = billNoOf(e == null ? c.getPurpose() : e.getDescription());
+        if (billNo == null) billNo = billNoOf(c.getPurpose());
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("billNo", billNo);
+
+        StorePurchase purchase = billNo == null || purchaseRepository == null ? null
+                : purchaseRepository.findByBillNo(billNo).stream().findFirst().orElse(null);
+        Double total = null;
+        if (purchase != null) {
+            total = purchase.getTotal() == null ? null : purchase.getTotal().doubleValue();
+            o.put("supplier", purchase.getSupplier() == null ? null : purchase.getSupplier().getName());
+            o.put("date", purchase.getPurchaseDate() == null ? null : purchase.getPurchaseDate().toString());
+            List<Map<String, Object>> lines = new ArrayList<>();
+            for (StorePurchaseLine l : purchase.getLines()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("item", l.getItem() == null ? null : l.getItem().getName());
+                m.put("qty", l.getQty() == null ? null : l.getQty().doubleValue());
+                m.put("unitCost", l.getUnitCost() == null ? null : Math.round(l.getUnitCost().doubleValue()));
+                m.put("amount", l.getLineTotal() == null ? null : Math.round(l.getLineTotal().doubleValue()));
+                lines.add(m);
+            }
+            o.put("lines", lines);
+        }
+
+        // Payments: ledger bills naming this bill number (or just this line's bill when there is none).
+        List<Expense> paid = new ArrayList<>();
+        if (billNo != null) {
+            final String no = billNo;
+            for (Expense x : expenseRepository.findByDescriptionContainingIgnoreCase(billNo)) {
+                if (no.equalsIgnoreCase(billNoOf(x.getDescription()))) paid.add(x);
+            }
+        }
+        if (paid.isEmpty() && e != null) paid.add(e);
+        paid.sort(Comparator.comparing(Expense::getDate, Comparator.nullsLast(Comparator.naturalOrder())));
+        List<Map<String, Object>> payments = new ArrayList<>();
+        double paidTotal = 0;
+        for (Expense x : paid) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", x.getId());
+            m.put("date", x.getDate() == null ? null : x.getDate().toString());
+            m.put("amount", Math.round(x.getAmount()));
+            m.put("description", x.getDescription());
+            m.put("thisLine", e != null && e.getId().equals(x.getId()));
+            payments.add(m);
+            paidTotal += x.getAmount();
+        }
+        o.put("payments", payments);
+        o.put("paid", Math.round(paidTotal));
+        o.put("total", total == null ? null : Math.round(total));
+        o.put("balance", total == null ? null : Math.round(total - paidTotal));
+        return o;
     }
 
     /** What cancelling a carry-forward would do to each month it touches: lactation costs and pay, now and after. */

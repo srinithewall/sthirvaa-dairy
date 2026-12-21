@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Ban, Check, ListTree, Lock, Unlock, Wand2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Check, Link2, ListTree, Lock, Undo2, Unlock, Wand2, X } from 'lucide-react';
 import api from '@/lib/api';
 
 /** The partner accounts for one month (see SettlementService): sides, carry-forwards, pay, meeting lock. */
@@ -92,6 +92,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   const { sheet, busy, err, act } = ps;
   const [showPay, setShowPay] = useState(false);
   const [cancelling, setCancelling] = useState<Carry | null>(null);
+  const [billOf, setBillOf] = useState<Carry | null>(null);
   const [tick, setTick] = useState(false);
   const [notes, setNotes] = useState('');
   const [breakdown, setBreakdown] = useState(false);
@@ -218,16 +219,12 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
                         <div className="truncate">{c.purpose || '—'}</div>
                         <div className="text-[11px] text-text3">
                           {c.sourceDate ?? ''} · {monthName(c.fromMonth)}
-                          {isAdmin && !locked && (
-                            <button type="button" aria-label="Cancel carry-forward" title="Cancel" disabled={busy}
-                              onClick={e => { e.preventDefault(); e.stopPropagation(); setCancelling(c); }}
-                              className="ml-1 align-middle text-text3 hover:text-danger"><Ban size={11} className="inline" /></button>
-                          )}
-                          {out.map(o => <span key={o.id} className="text-brand"> · → {monthName(o.toMonth)} {rupees(o.amount)}{isAdmin && !locked && (
-                            <button type="button" aria-label="Cancel carry-forward" title="Cancel" disabled={busy}
-                              onClick={e => { e.preventDefault(); e.stopPropagation(); setCancelling(o); }}
-                              className="ml-1 align-middle text-text3 hover:text-danger"><Ban size={11} className="inline" /></button>
-                          )}</span>)}
+                          <button type="button" aria-label="Original bill" title="Original bill"
+                            onClick={e => { e.preventDefault(); e.stopPropagation(); setBillOf(c); }}
+                            className="ml-1.5 align-middle text-brand hover:text-text"><Link2 size={13} className="inline" /></button>
+                          {out.map(o => (
+                            <Carried key={o.id} carry={o} canUndo={isAdmin && !locked} busy={busy} onUndo={() => setCancelling(o)} />
+                          ))}
                         </div>
                       </div>
                       <span className={`tabular-nums ${id != null && left <= 0 ? 'line-through' : ''}`}>{rupees(id != null && left > 0 ? left : c.amount)}</span>
@@ -256,11 +253,9 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
                       <div className="truncate">{b.description || b.category}</div>
                       <div className="text-[11px] text-text3">
                         {b.date}
-                        {out.map(c => <span key={c.id} className="text-brand"> · → {monthName(c.toMonth)} {rupees(c.amount)}{isAdmin && !locked && (
-                            <button type="button" aria-label="Cancel carry-forward" title="Cancel" disabled={busy}
-                              onClick={e => { e.preventDefault(); e.stopPropagation(); setCancelling(c); }}
-                              className="ml-1 align-middle text-text3 hover:text-danger"><Ban size={11} className="inline" /></button>
-                          )}</span>)}
+                        {out.map(c => (
+                            <Carried key={c.id} carry={c} canUndo={isAdmin && !locked} busy={busy} onUndo={() => setCancelling(c)} />
+                          ))}
                       </div>
                     </div>
                     <span className={`tabular-nums ${left <= 0 ? 'line-through' : ''}`}>{rupees(left > 0 ? left : b.amount)}</span>
@@ -359,6 +354,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
         </div>
       </div>
       {showPay && <PayModal sheet={sheet} onClose={() => setShowPay(false)} />}
+      {billOf && <OriginalBill carry={billOf} onClose={() => setBillOf(null)} />}
       {cancelling && (
         <CancelCarry carry={cancelling} busy={busy} onClose={() => setCancelling(null)}
           onConfirm={async reason => {
@@ -406,6 +402,83 @@ function Band({ title, onClose, sticky }: { title: React.ReactNode; onClose: () 
         <button type="button" onClick={onClose} aria-label="Close" className="text-white/80 hover:text-white"><X size={24} /></button>
       </div>
       <div className="text-xl font-extrabold uppercase tracking-widest inline-flex items-center gap-2">{title}</div>
+    </div>
+  );
+}
+
+/** "→ Jan ₹x" on a carried bill; an admin can tap it to undo (with the effect shown and a reason). */
+function Carried({ carry, canUndo, busy, onUndo }: { carry: Carry; canUndo: boolean; busy: boolean; onUndo: () => void }) {
+  const label = <>→ {monthName(carry.toMonth)} <span className="tabular-nums">{rupees(carry.amount)}</span></>;
+  if (!canUndo) return <span className="ml-1 text-brand">{label}</span>;
+  return (
+    <button type="button" disabled={busy} title="Undo" aria-label={`Undo carry to ${monthName(carry.toMonth)}`}
+      onClick={e => { e.preventDefault(); e.stopPropagation(); onUndo(); }}
+      className="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-brand/40 text-brand hover:bg-brand hover:text-white align-middle">
+      {label} <Undo2 size={11} />
+    </button>
+  );
+}
+
+interface OriginalBillData {
+  billNo: string | null; supplier?: string | null; date?: string | null; total: number | null; paid: number; balance: number | null;
+  lines?: { item: string | null; qty: number | null; unitCost: number | null; amount: number | null }[];
+  payments: { id: number; date: string | null; amount: number; description?: string | null; thisLine: boolean }[];
+}
+
+const dayMonth = (d: string | null) => d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+
+/** The supplier's bill behind a carried-in line: its items, what was paid and when, and the balance left. */
+function OriginalBill({ carry, onClose }: { carry: Carry; onClose: () => void }) {
+  const [bill, setBill] = useState<OriginalBillData | null>(null);
+  const [loadErr, setLoadErr] = useState('');
+  useEffect(() => {
+    api.get(`/settlement/carry/${carry.id}/bill`).then(r => setBill(r.data))
+      .catch(e => setLoadErr(e?.response?.data?.message || 'Could not load'));
+  }, [carry.id]);
+  return (
+    <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={e => { e.stopPropagation(); onClose(); }}>
+      <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <Band title={bill?.billNo ? `Bill ${bill.billNo}` : rupees(carry.amount)} onClose={onClose} sticky />
+        <div className="p-6 space-y-4">
+          {loadErr && <div className="text-[12px] font-bold text-danger">{loadErr}</div>}
+          {!bill && !loadErr && <div className="h-24 rounded-lg bg-surface2 animate-pulse" />}
+          {bill && (
+            <>
+              {(bill.supplier || bill.date) && (
+                <div className="text-[11px] font-bold text-text3 uppercase">{[bill.supplier, bill.date].filter(Boolean).join(' · ')}</div>
+              )}
+              {bill.lines && bill.lines.length > 0 && (
+                <div className="divide-y divide-border-custom border-y border-border-custom">
+                  {bill.lines.map((l, i) => (
+                    <div key={i} className="flex items-center gap-2 py-1.5 text-[12px] font-bold text-text">
+                      <span className="flex-1 min-w-0 truncate">{l.item}</span>
+                      <span className="text-text3 tabular-nums">{l.qty != null ? Math.round(l.qty) : ''} × {l.unitCost != null ? rupees(l.unitCost) : ''}</span>
+                      <span className="w-20 text-right tabular-nums">{l.amount != null ? rupees(l.amount) : ''}</span>
+                    </div>
+                  ))}
+                  {bill.total != null && (
+                    <div className="flex justify-between py-1.5 text-[13px] font-black text-text">
+                      <span>Bill</span><span className="tabular-nums">{rupees(bill.total)}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="space-y-1">
+                {bill.payments.map(p => (
+                  <div key={p.id} className={`flex justify-between text-[13px] font-black ${p.thisLine ? 'text-text' : 'text-text2'}`}>
+                    <span>Paid · {dayMonth(p.date)}</span><span className="tabular-nums">{rupees(p.amount)}</span>
+                  </div>
+                ))}
+              </div>
+              {bill.balance != null && (
+                <div className={`flex justify-between pt-2 border-t-2 border-text text-[15px] font-black ${bill.balance > 0 ? 'text-danger' : 'text-brand'}`}>
+                  <span>Balance</span><span className="tabular-nums">{rupees(bill.balance)}</span>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -465,7 +538,7 @@ function CancelCarry({ carry, busy, onClose, onConfirm }: {
             <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg border border-border-custom text-[12px] font-bold text-text2">Keep</button>
             <button type="button" disabled={busy || !effect || !reason.trim()} onClick={() => onConfirm(reason.trim())}
               className="px-4 py-2 rounded-lg bg-danger text-white text-[12px] font-black disabled:opacity-50 inline-flex items-center gap-1">
-              <Ban size={14} /> Cancel it
+              <Undo2 size={14} /> Undo
             </button>
           </div>
         </div>

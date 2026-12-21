@@ -156,4 +156,23 @@ class SettlementSheetTest {
         assertEquals("2027-01", carries.get(2).getToMonth());
         assertThrows(IllegalArgumentException.class, () -> service.carryBills("2026-12", Map.of("expenseIds", List.of(9))));
     }
+
+    @Test
+    void readsTheBillNumberFromTheDescription() {
+        assertEquals("2947", SettlementService.billNoOf("Payment for Cargill Feeds Refer Bill No:2947 under Shop Stock In"));
+        assertEquals("2947", SettlementService.billNoOf("Cargill bill no 2947 split"));
+        assertNull(SettlementService.billNoOf("Cargill Feed"));
+    }
+
+    @Test
+    void aCarriedInBillCarriedOnToJanuaryCanBeCancelled() {
+        service.carriedIn("2026-12", Map.of("expenseId", 9, "fromMonth", "2026-11"));
+        Map<String, Object> after = service.carryBills("2026-12", Map.of("expenseIds", List.of(9, 10)));
+        assertEquals(47445L, after.get("carriedOut"));
+        long onward = carries.stream().filter(c -> "2027-01".equals(c.getToMonth()) && c.getExpenseId() == 9L).findFirst().get().getId();
+        List<Map<String, Object>> preview = service.cancelPreview(onward);
+        assertEquals(2, preview.size());
+        Map<String, Object> undone = service.cancelCarry("2026-12", onward, "by mistake");
+        assertEquals(20650L, undone.get("carriedOut"));
+    }
 }

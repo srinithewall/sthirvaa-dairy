@@ -8,6 +8,7 @@ import java.util.List;
 
 public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     List<Expense> findByCategory(String category);
+    List<Expense> findByDescriptionContainingIgnoreCase(String text);
     List<Expense> findByDateBetween(LocalDate startDate, LocalDate endDate);
     List<Expense> findByPaidByAndSettledFalse(String paidBy);
     List<Expense> findByPaidByAndSettledFalseAndDateBetween(String paidBy, LocalDate startDate, LocalDate endDate);

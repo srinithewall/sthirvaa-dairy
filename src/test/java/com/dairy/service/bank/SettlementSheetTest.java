@@ -67,7 +67,12 @@ class SettlementSheetTest {
         when(settlementRepository.findAllByOrderByMonthAsc()).thenReturn(List.of());
         when(settlementRepository.findByMonth(any())).thenReturn(Optional.empty());
         when(carryRepository.findByFromMonthOrToMonthOrderByIdAsc(any(), any())).thenAnswer(inv -> carries);
-        when(carryRepository.save(any())).thenAnswer(inv -> { carries.add(inv.getArgument(0)); return inv.getArgument(0); });
+        when(carryRepository.save(any())).thenAnswer(inv -> {
+            CarryForward c = inv.getArgument(0);
+            if (c.getId() == null) { c.setId((long) carries.size() + 1); carries.add(c); }
+            return c;
+        });
+        when(carryRepository.findById(any())).thenAnswer(inv -> carries.stream().filter(c -> c.getId().equals(inv.getArgument(0))).findFirst());
     }
 
     @Test
@@ -97,5 +102,27 @@ class SettlementSheetTest {
                 () -> service.carriedIn("2026-11", Map.of("expenseId", 9, "fromMonth", "2026-10")));
         assertThrows(IllegalArgumentException.class,
                 () -> service.carriedIn("2026-12", Map.of("expenseId", 9, "fromMonth", "2026-12")));
+    }
+
+    @Test
+    void cancellingNeedsAReasonKeepsTheRecordAndShowsTheEffectFirst() {
+        // Carry 10,000 of the hay bill to January.
+        when(expenseRepository.findById(10L)).thenReturn(Optional.of(bill(10L, "2026-12-16", 20650, "59 Rolls -Ragi Hays")));
+        service.carry("2026-12", Map.of("expenseId", 10, "amount", 10000, "toMonth", "2027-01", "purpose", "hay for January"));
+        assertEquals(10000L, service.sheet("2026-12").get("carriedOut"));
+
+        List<Map<String, Object>> preview = service.cancelPreview(1L);
+        assertEquals("2026-12", preview.get(0).get("month"));
+        assertEquals(37445L, preview.get(0).get("lactationNow"));
+        assertEquals(47445L, preview.get(0).get("lactationAfter"));
+        assertEquals("2027-01", preview.get(1).get("month"));
+
+        assertThrows(IllegalArgumentException.class, () -> service.cancelCarry("2026-12", 1L, " "));
+        Map<String, Object> after = service.cancelCarry("2026-12", 1L, "entered twice");
+        assertEquals(0L, after.get("carriedOut"));
+        Map<String, Object> kept = ((List<Map<String, Object>>) after.get("carries")).get(0);
+        assertEquals(true, kept.get("cancelled"));
+        assertEquals("entered twice", kept.get("cancelReason"));
+        assertThrows(IllegalArgumentException.class, () -> service.cancelCarry("2026-12", 1L, "again"));
     }
 }

@@ -34,10 +34,19 @@ public class SettlementController {
         return settlementService.carriedIn(month, body);
     }
 
-    @DeleteMapping("/{month}/carry/{id}")
-    @PreAuthorize("@ss.can('LEDGER', 'EDIT')")
-    public Map<String, Object> deleteCarry(@PathVariable String month, @PathVariable Long id) {
-        return settlementService.deleteCarry(month, id);
+    /** What cancelling it would do: per month, lactation costs and pay now and after. */
+    @GetMapping("/carry/{id}/cancel-preview")
+    @PreAuthorize("hasRole('ADMIN')")
+    public java.util.List<Map<String, Object>> cancelPreview(@PathVariable Long id) {
+        return settlementService.cancelPreview(id);
+    }
+
+    /** Cancel a carry-forward: admin only, with a reason. Kept on record; never deleted. Body: {reason}. */
+    @PostMapping("/{month}/carry/{id}/cancel")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Object> cancelCarry(@PathVariable String month, @PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Object reason = body == null ? null : body.get("reason");
+        return settlementService.cancelCarry(month, id, reason == null ? null : reason.toString());
     }
 
     /** The monthly meeting is held: tick with notes; locks the month's expenses and carry-forwards. Body: {notes}. */

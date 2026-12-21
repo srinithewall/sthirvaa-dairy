@@ -51,6 +51,18 @@ public class CarryForward {
 
     public boolean isAlreadyInLedger() { return Boolean.TRUE.equals(inLedger); }
 
+    /** Cancelled by an admin, with the reason: kept for the record, no longer counted. Never deleted. */
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    @Column(name = "cancelled_by")
+    private String cancelledBy;
+
+    @Column(name = "cancel_reason", length = 500)
+    private String cancelReason;
+
+    public boolean isCancelled() { return cancelledAt != null; }
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

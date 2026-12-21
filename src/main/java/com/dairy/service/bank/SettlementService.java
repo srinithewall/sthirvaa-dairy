@@ -89,14 +89,22 @@ public class SettlementService {
     }
 
     public Map<String, Object> sheet(String month) {
+        return sheet(month, null);
+    }
+
+    /** The sheet, leaving out one carry-forward (to show what cancelling it would do). */
+    private Map<String, Object> sheet(String month, Long without) {
         YearMonth ym = parse(month);
         SalaryRule rule = partnerRule();
         Staff partner = rule == null ? null : staffRepository.findById(rule.getStaffId()).orElse(null);
 
         List<CarryForward> carryList = carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month);
+        // Counted: not cancelled (and not the one being previewed away).
+        List<CarryForward> counted = carryList.stream()
+                .filter(c -> !c.isCancelled() && (without == null || !without.equals(c.getId()))).toList();
         // Bills of this month marked as a part carried in from an earlier month.
         Set<Long> markedIn = new HashSet<>();
-        for (CarryForward c : carryList) {
+        for (CarryForward c : counted) {
             if (c.isAlreadyInLedger() && month.equals(c.getToMonth()) && c.getExpenseId() != null) markedIn.add(c.getExpenseId());
         }
         List<Map<String, Object>> herd = new ArrayList<>(), young = new ArrayList<>();
@@ -116,13 +124,14 @@ public class SettlementService {
         double in = markedInAmount, out = 0;
         List<Map<String, Object>> carries = new ArrayList<>();
         for (CarryForward c : carryList) {
+            boolean counts = counted.contains(c);
             if (c.isAlreadyInLedger()) {
                 // Never part of the earlier month's bills: shown in the month it came to only.
                 if (month.equals(c.getToMonth())) carries.add(carryView(c));
                 continue;
             }
-            if (month.equals(c.getToMonth())) in += c.getAmount();
-            if (month.equals(c.getFromMonth())) out += c.getAmount();
+            if (counts && month.equals(c.getToMonth())) in += c.getAmount();
+            if (counts && month.equals(c.getFromMonth())) out += c.getAmount();
             carries.add(carryView(c));
         }
 
@@ -242,7 +251,7 @@ public class SettlementService {
         YearMonth from = parse(String.valueOf(body.get("fromMonth")));
         if (!from.isBefore(to)) throw new IllegalArgumentException("Choose an earlier month");
         boolean marked = carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month).stream()
-                .anyMatch(c -> c.isAlreadyInLedger() && expenseId.equals(c.getExpenseId()));
+                .anyMatch(c -> c.isAlreadyInLedger() && !c.isCancelled() && expenseId.equals(c.getExpenseId()));
         if (marked) throw new IllegalArgumentException("Already marked as carried in");
 
         CarryForward c = new CarryForward();
@@ -261,12 +270,47 @@ public class SettlementService {
         return sheet(month);
     }
 
-    @Transactional
-    public Map<String, Object> deleteCarry(String month, Long id) {
+    /** What cancelling a carry-forward would do to each month it touches: lactation costs and pay, now and after. */
+    public List<Map<String, Object>> cancelPreview(Long id) {
         CarryForward c = carryRepository.findById(id).orElseThrow(() -> new NoSuchElementException("Not found"));
+        List<String> months = c.isAlreadyInLedger() || c.getFromMonth().equals(c.getToMonth())
+                ? List.of(c.getToMonth()) : List.of(c.getFromMonth(), c.getToMonth());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (String m : months) {
+            Map<String, Object> now = sheet(m), after = sheet(m, id);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("month", m);
+            row.put("lactationNow", lactation(now));
+            row.put("lactationAfter", lactation(after));
+            row.put("payNow", now.get("pay"));
+            row.put("payAfter", after.get("pay"));
+            row.put("locked", now.get("settled") != null);
+            out.add(row);
+        }
+        return out;
+    }
+
+    private static long lactation(Map<String, Object> s) {
+        return ((Number) s.get("herdBills")).longValue() - ((Number) s.get("carriedOut")).longValue()
+                + ((Number) s.get("carriedIn")).longValue();
+    }
+
+    /**
+     * Cancels a carry-forward: admin only (the controller checks), with a reason, while the months it
+     * touches are open. It stays on record, struck through; nothing is deleted.
+     */
+    @Transactional
+    public Map<String, Object> cancelCarry(String month, Long id, String reason) {
+        CarryForward c = carryRepository.findById(id).orElseThrow(() -> new NoSuchElementException("Not found"));
+        if (c.isCancelled()) throw new IllegalArgumentException("Already cancelled");
+        String why = reason == null ? "" : reason.trim();
+        if (why.isEmpty()) throw new IllegalArgumentException("Give the reason");
         if (!c.isAlreadyInLedger()) notSettled(c.getFromMonth());
         notSettled(c.getToMonth());
-        carryRepository.delete(c);
+        c.setCancelledAt(LocalDateTime.now());
+        c.setCancelledBy(currentUser());
+        c.setCancelReason(why.length() > 500 ? why.substring(0, 500) : why);
+        carryRepository.save(c);
         return sheet(month);
     }
 
@@ -393,6 +437,12 @@ public class SettlementService {
         m.put("toMonth", c.getToMonth());
         m.put("by", c.getCreatedBy());
         m.put("inLedger", c.isAlreadyInLedger());
+        m.put("cancelled", c.isCancelled());
+        if (c.isCancelled()) {
+            m.put("cancelledAt", c.getCancelledAt().toString());
+            m.put("cancelledBy", c.getCancelledBy());
+            m.put("cancelReason", c.getCancelReason());
+        }
         return m;
     }
 

@@ -4,11 +4,11 @@ import React, { useEffect, useState, Suspense } from 'react';
 import AppLayout from '@/components/AppLayout';
 import api from '@/lib/api';
 import { useSearchParams } from 'next/navigation';
-import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell, BarChart3, StickyNote, Paperclip, ArrowRight, Lock, Handshake } from 'lucide-react';
+import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell, BarChart3, StickyNote, Paperclip, Lock, Handshake } from 'lucide-react';
 import { useNotification } from '@/components/NotificationContext';
 import Link from 'next/link';
 import ExpenseAttachmentsModal, { ATTACHMENT_ACCEPT, checkFiles, uploadExpenseAttachment } from '@/components/ExpenseAttachments';
-import SettlementWindow, { CarryDialog, useMeetingDue, usePartnerSheet } from '@/components/ledger/PartnerAccounts';
+import SettlementWindow, { useMeetingDue, usePartnerSheet } from '@/components/ledger/PartnerAccounts';
 import ExpenseFeedFields, { EMPTY_FEED_INFO, FeedInfo, feedInfoOf, feedPayload, feedTypeLabel, isFeedCategory, unitLabel } from '@/components/ExpenseFeedFields';
 
 interface Category {
@@ -99,7 +99,6 @@ function LedgerPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [showSettle, setShowSettle] = useState(false);
   const [sideFilter, setSideFilter] = useState<'ALL' | 'HERD' | 'YOUNG'>('ALL');
-  const [carryFor, setCarryFor] = useState<Transaction | null>(null);
   // Off: the regular entries. On: only the unaccounted expenses (they never count in totals).
   const [showUnaccounted, setShowUnaccounted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -912,19 +911,13 @@ function LedgerPage() {
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto flex-shrink-0 pl-14 sm:pl-0">
-                  <div className="text-left sm:text-right">
-                    <div className={`font-black text-[16px] sm:text-[18px] whitespace-nowrap ${item.unaccounted ? 'text-text3' : item.type === 'EXPENSE' ? 'text-danger' : 'text-brand'}`}
+                  <div className="text-left sm:text-right sm:w-36">
+                    <div className={`font-black text-[16px] sm:text-[18px] whitespace-nowrap tabular-nums ${item.unaccounted ? 'text-text3' : item.type === 'EXPENSE' ? 'text-danger' : 'text-brand'}`}
                       title={item.unaccounted ? 'Unaccounted: not counted in any total' : undefined}>
                       {item.type === 'EXPENSE' ? '-' : '+'} ₹{item.amount.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                    {sideOf(item) === 'HERD' && !monthLocked && (
-                      <button type="button" onClick={() => setCarryFor(item)} aria-label="Carry forward" title="Carry forward"
-                        className="p-2 bg-surface2 sm:bg-transparent hover:bg-white rounded-lg text-text3 hover:text-brand transition-colors">
-                        <ArrowRight size={16} />
-                      </button>
-                    )}
                     <button 
                       onClick={() => {
                         setEditingTransaction(item);
@@ -956,15 +949,6 @@ function LedgerPage() {
           </div>
         </div>
       </div>
-
-      {carryFor && partnerMonth && (
-        <CarryDialog bill={carryFor} month={partnerMonth} busy={ps.busy} onClose={() => setCarryFor(null)}
-          onSave={async (dir, body) => {
-            const path = dir === 'later' ? 'carry' : 'carried-in';
-            if (await ps.act(() => api.post(`/settlement/${partnerMonth}/${path}`, body))) setCarryFor(null);
-            else showToast("Couldn't carry forward.", 'error');
-          }} />
-      )}
 
       {/* Entry Modal */}
       {(selectedCategory || editingTransaction) && (

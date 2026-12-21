@@ -98,6 +98,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   const [carryAmt, setCarryAmt] = useState('');
   const [picked, setPicked] = useState<number[]>([]);
   const [expenseIn, setExpenseIn] = useState('');
+  const [view, setView] = useState<'HERD' | 'YOUNG'>('HERD');
   useEffect(() => { setTick(false); setNotes(''); setBreakdown(false); setCarryAmt(''); setPicked([]); setExpenseIn(''); }, [sheet?.month]);
   if (!sheet) return null;
   const m = sheet.month;
@@ -143,6 +144,38 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
       <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <Band title={<>{monthName(m)}{locked && <Lock size={18} />}</>} onClose={onClose} />
 
+        {/* Lactation (shared with the partner) | Heifers (the company's own) */}
+        <div className="px-4 pt-3 pb-1">
+          <div className="flex rounded-lg border border-border-custom overflow-hidden text-[11px] font-black uppercase tracking-widest" role="group">
+            {(['HERD', 'YOUNG'] as const).map(v => (
+              <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
+                className={`flex-1 py-2 ${view === v ? 'bg-[#1b4332] text-white' : 'bg-white text-text2'}`}>
+                {v === 'HERD' ? 'Lactation' : 'Heifers'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {view === 'YOUNG' ? (
+          <div className="border-b border-border-custom">
+            <button type="button" onClick={() => onFilter('YOUNG')} className="w-full px-4 py-3 text-left hover:bg-surface2">
+              <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Heifers</div>
+              <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.youngBills)}</div>
+            </button>
+            <div className="px-4 pb-2">
+              {[...sheet.young].sort((x, y) => y.amount - x.amount).map(b => (
+                <div key={b.id} className="flex items-center gap-2 py-1 text-[12px] font-bold text-text">
+                  <div className="flex-1 min-w-0">
+                    <div className="truncate">{b.description || b.category}</div>
+                    <div className="text-[11px] text-text3">{b.date}</div>
+                  </div>
+                  <span className="tabular-nums">{rupees(b.amount)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
         {/* Lactation costs (tap to list those bills) | this month's milk money */}
         <div className="grid grid-cols-2 divide-x divide-border-custom border-b border-border-custom">
           <div className="relative">
@@ -290,6 +323,9 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
               </div>
             ))}
           </div>
+        )}
+
+          </>
         )}
 
         <div className="p-6 space-y-3">

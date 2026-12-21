@@ -126,8 +126,8 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   // Profit from what is ticked (what will actually move), else from the amount typed.
   const moving = picked.length > 0 ? pickedTotal : carryNum;
   const profitAfter = Math.round(sheet.milk - (lactation - moving));
-  // Partner share: their percent of the profit (after any carry being set up), never below zero.
-  const shareNow = locked ? sheet.share : Math.max(0, Math.round(profitAfter * sheet.sharePercent / 100));
+  // Partner share: their percent of the profit (after any carry being set up); blank when there is no profit.
+  const shareNow = locked ? sheet.share : Math.round(profitAfter * sheet.sharePercent / 100);
   const pick = (amount: string) => {
     setCarryAmt(amount);
     const n = Math.round(Number(amount) || 0);
@@ -320,7 +320,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
         <div className="p-6 space-y-3">
           <button type="button" onClick={() => setShowPay(true)}
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
-            <span>Partner Share</span><span className="tabular-nums">{rupees(shareNow)}</span>
+            <span>Partner Share</span><span className="tabular-nums">{shareNow > 0 ? rupees(shareNow) : ''}</span>
           </button>
 
           {locked ? (
@@ -389,7 +389,9 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
         <div className="border-t-2 border-text" />
         <Step label="Profit" value={sheet.profit} strong />
         <div className="border-t-2 border-text" />
-        <Step label={`Partner Share · ${Math.round(sheet.sharePercent)}%`} value={Math.max(0, sheet.share)} strong />
+        {sheet.share > 0
+          ? <Step label={`Partner Share · ${Math.round(sheet.sharePercent)}%`} value={sheet.share} strong />
+          : <div className="flex justify-between py-1 text-[14px] font-black text-text"><span>Partner Share · {Math.round(sheet.sharePercent)}%</span><span /></div>}
         </div>
       </div>
     </div>

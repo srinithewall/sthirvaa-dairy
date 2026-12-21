@@ -77,7 +77,8 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   const [notes, setNotes] = useState('');
   const [breakdown, setBreakdown] = useState(false);
   const [carryAmt, setCarryAmt] = useState('');
-  useEffect(() => { setTick(false); setNotes(''); setBreakdown(false); setCarryAmt(''); }, [sheet?.month]);
+  const [picked, setPicked] = useState<number[]>([]);
+  useEffect(() => { setTick(false); setNotes(''); setBreakdown(false); setCarryAmt(''); setPicked([]); }, [sheet?.month]);
   if (!sheet) return null;
   const m = sheet.month;
   const locked = !!sheet.settled;
@@ -89,6 +90,8 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   const profitAfter = sheet.profit + carryNum;
   const payAfter = Math.max(sheet.minimum, Math.round(profitAfter * sheet.sharePercent / 100));
   const canCarry = !locked && (sheet.carryable ?? 0) > 0;
+  const pickedTotal = sheet.herd.filter(b => picked.includes(b.id)).reduce((t, b) => t + b.amount
+    - carriedOut.filter(c => live(c) && c.expenseId === b.id).reduce((u, c) => u + c.amount, 0), 0);
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
@@ -114,25 +117,58 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
         </div>
 
         {breakdown && (
-          <div className="border-b border-border-custom px-4 py-2 bg-surface2/40">
-            {[
-              { key: 'in', sign: '+', rows: carriedIn.filter(live).map(c => ({ id: `i${c.id}`, text: c.purpose || '—', sub: `${c.sourceDate ?? ''} · ${monthName(c.fromMonth)} → ${monthName(c.toMonth)}`, amount: c.amount })) },
-              { key: 'bills', sign: '', rows: sheet.herd.map(b => ({ id: `b${b.id}`, text: b.description || b.category, sub: b.date, amount: b.amount })) },
-              { key: 'out', sign: '−', rows: carriedOut.filter(live).map(c => ({ id: `o${c.id}`, text: c.purpose || '—', sub: `${c.sourceDate ?? ''} · → ${monthName(c.toMonth)}`, amount: c.amount })) },
-            ].filter(g => g.rows.length > 0).map(g => (
-              <div key={g.key} className="py-1 border-b border-border-custom last:border-b-0">
-                {g.rows.map(r => (
-                  <div key={r.id} className="flex items-center gap-2 py-1 text-[12px] font-bold text-text">
-                    <span className={`w-4 text-center font-black ${g.key === 'in' ? 'text-danger' : g.key === 'out' ? 'text-brand' : 'text-text3'}`}>{g.sign}</span>
+          <div className="border-b border-border-custom bg-surface2/40">
+            {carriedIn.some(live) && (
+              <div className="px-4 py-2 border-b border-border-custom">
+                <div className="flex justify-between text-[10px] font-black text-text3 uppercase tracking-widest py-1">
+                  <span>Carried in</span><span className="tabular-nums">{rupees(sheet.carriedIn)}</span>
+                </div>
+                {carriedIn.filter(live).map(c => (
+                  <div key={c.id} className="flex items-center gap-2 py-1 text-[12px] font-bold text-text">
                     <div className="flex-1 min-w-0">
-                      <div className="truncate">{r.text}</div>
-                      <div className="text-[11px] text-text3">{r.sub}</div>
+                      <div className="truncate">{c.purpose || '—'}</div>
+                      <div className="text-[11px] text-text3">{c.sourceDate ?? ''} · {monthName(c.fromMonth)}</div>
                     </div>
-                    <span className="tabular-nums">{rupees(r.amount)}</span>
+                    <span className="tabular-nums">{rupees(c.amount)}</span>
                   </div>
                 ))}
               </div>
-            ))}
+            )}
+            <div className="px-4 py-2">
+              <div className="flex justify-between text-[10px] font-black text-text3 uppercase tracking-widest py-1">
+                <span>{monthName(m)}</span><span className="tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut)}</span>
+              </div>
+              {[...sheet.herd].sort((x, y) => y.amount - x.amount).map(b => {
+                const out = carriedOut.filter(c => live(c) && c.expenseId === b.id);
+                const moved = out.reduce((t, c) => t + c.amount, 0);
+                const left = Math.round(b.amount - moved);
+                const on = picked.includes(b.id);
+                return (
+                  <label key={b.id} className={`flex items-center gap-2 py-1 text-[12px] font-bold ${left > 0 ? 'text-text cursor-pointer' : 'text-text3'}`}>
+                    {!locked && (
+                      <input type="checkbox" disabled={left <= 0 || busy} checked={on} aria-label={`Carry to ${monthName(next)}`}
+                        onChange={() => setPicked(p => on ? p.filter(id => id !== b.id) : [...p, b.id])}
+                        className="w-4 h-4 accent-[#1b4332] shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="truncate">{b.description || b.category}</div>
+                      <div className="text-[11px] text-text3">
+                        {b.date}
+                        {out.map(c => <span key={c.id} className="text-brand"> · → {monthName(c.toMonth)} {rupees(c.amount)}</span>)}
+                      </div>
+                    </div>
+                    <span className={`tabular-nums ${left <= 0 ? 'line-through' : ''}`}>{rupees(left > 0 ? left : b.amount)}</span>
+                  </label>
+                );
+              })}
+              {picked.length > 0 && !locked && (
+                <button type="button" disabled={busy}
+                  onClick={async () => { if (await act(() => api.post(`/settlement/${m}/carry-bills`, { expenseIds: picked }))) setPicked([]); }}
+                  className="mt-2 w-full py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">
+                  <ArrowRight size={14} /> {monthName(next)} <span className="tabular-nums">{rupees(pickedTotal)}</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 

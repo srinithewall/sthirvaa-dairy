@@ -144,4 +144,16 @@ class SettlementSheetTest {
         assertEquals(17445L, after.get("carryable"));
         assertThrows(IllegalArgumentException.class, () -> service.carryAmount("2026-12", Map.of("amount", 20000)));
     }
+
+    @Test
+    void ticksCarryWhatIsLeftOfEachBillToNextMonth() {
+        when(expenseRepository.findById(10L)).thenReturn(Optional.of(bill(10L, "2026-12-16", 20650, "59 Rolls -Ragi Hays")));
+        service.carry("2026-12", Map.of("expenseId", 10, "amount", 650, "toMonth", "2027-01"));
+        Map<String, Object> after = service.carryBills("2026-12", Map.of("expenseIds", List.of(9, 10)));
+        assertEquals(47445L, after.get("carriedOut"));
+        assertEquals(26795.0, carries.get(1).getAmount());
+        assertEquals(20000.0, carries.get(2).getAmount());
+        assertEquals("2027-01", carries.get(2).getToMonth());
+        assertThrows(IllegalArgumentException.class, () -> service.carryBills("2026-12", Map.of("expenseIds", List.of(9))));
+    }
 }

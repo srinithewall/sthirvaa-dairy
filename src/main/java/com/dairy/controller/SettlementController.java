@@ -34,6 +34,13 @@ public class SettlementController {
         return settlementService.carryAmount(month, body);
     }
 
+    /** Carries what is left of each chosen bill to next month. Body: expenseIds. */
+    @PostMapping("/{month}/carry-bills")
+    @PreAuthorize("@ss.can('LEDGER', 'EDIT')")
+    public Map<String, Object> carryBills(@PathVariable String month, @RequestBody Map<String, Object> body) {
+        return settlementService.carryBills(month, body);
+    }
+
     /** Marks a bill of this month as carried in from an earlier month. Body: expenseId, fromMonth, purpose. */
     @PostMapping("/{month}/carried-in")
     @PreAuthorize("@ss.can('LEDGER', 'EDIT')")

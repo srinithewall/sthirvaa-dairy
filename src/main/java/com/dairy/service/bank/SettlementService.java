@@ -302,6 +302,48 @@ public class SettlementService {
         return sheet(month);
     }
 
+    /** Carries what is left of each chosen bill to next month, in one go. Body: expenseIds. */
+    @Transactional
+    public Map<String, Object> carryBills(String month, Map<String, Object> body) {
+        YearMonth ym = parse(month);
+        notSettled(month);
+        String next = ym.plusMonths(1).toString();
+        notSettled(next);
+        Set<Long> ids = new HashSet<>();
+        if (body.get("expenseIds") instanceof Collection<?> list) {
+            for (Object o : list) if (o instanceof Number n) ids.add(n.longValue());
+        }
+        if (ids.isEmpty()) throw new IllegalArgumentException("Choose the bills");
+        List<CarryForward> carryList = carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month);
+        Map<Long, Double> carried = new HashMap<>();
+        for (CarryForward c : carryList) {
+            if (c.isCancelled() || c.isAlreadyInLedger() || c.getExpenseId() == null || !month.equals(c.getFromMonth())) continue;
+            carried.merge(c.getExpenseId(), c.getAmount(), Double::sum);
+        }
+        int done = 0;
+        for (Bill b : bills(ym)) {
+            Expense e = b.expense();
+            if (!ids.contains(e.getId()) || !CostSide.HERD.equals(b.side())) continue;
+            double left = Math.round(e.getAmount() - carried.getOrDefault(e.getId(), 0.0));
+            if (left <= 0) continue;
+            CarryForward c = new CarryForward();
+            c.setExpenseId(e.getId());
+            c.setSourceDate(e.getDate());
+            String purpose = trim(e.getDescription());
+            if (purpose.isEmpty()) purpose = e.getCategory() == null ? "" : e.getCategory();
+            c.setPurpose(purpose.length() > 300 ? purpose.substring(0, 300) : purpose);
+            c.setAmount(left);
+            c.setFromMonth(month);
+            c.setToMonth(next);
+            c.setCreatedAt(LocalDateTime.now());
+            c.setCreatedBy(currentUser());
+            carryRepository.save(c);
+            done++;
+        }
+        if (done == 0) throw new IllegalArgumentException("Nothing left to carry on those bills");
+        return sheet(month);
+    }
+
     /**
      * Marks a bill of this month as the part of an earlier month's bill carried in (a bill split by hand).
      * Body: expenseId, fromMonth (YYYY-MM, before this month), purpose. No total changes.

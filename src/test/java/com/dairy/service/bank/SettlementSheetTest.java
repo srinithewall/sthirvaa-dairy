@@ -125,4 +125,23 @@ class SettlementSheetTest {
         assertEquals("entered twice", kept.get("cancelReason"));
         assertThrows(IllegalArgumentException.class, () -> service.cancelCarry("2026-12", 1L, "again"));
     }
+
+    @Test
+    void recommendsTheCarryThatPaysTheMinimumAndTakesTheLargestBillsFirst() {
+        // Lactation 47,445, milk 0, minimum 0 (no rule): the recommendation is all of it, capped by the bills.
+        Map<String, Object> sheet = service.sheet("2026-12");
+        assertEquals(47445L, sheet.get("carryable"));
+        assertEquals(47445L, sheet.get("recommendCarry"));
+
+        Map<String, Object> after = service.carryAmount("2026-12", Map.of("amount", 30000));
+        assertEquals(30000L, after.get("carriedOut"));
+        assertEquals(2, carries.size());
+        assertEquals(9L, carries.get(0).getExpenseId());          // Cargill 26,795 first (largest)
+        assertEquals(26795.0, carries.get(0).getAmount());
+        assertEquals(10L, carries.get(1).getExpenseId());         // then 3,205 of the hay
+        assertEquals(3205.0, carries.get(1).getAmount());
+        assertEquals("2027-01", carries.get(1).getToMonth());
+        assertEquals(17445L, after.get("carryable"));
+        assertThrows(IllegalArgumentException.class, () -> service.carryAmount("2026-12", Map.of("amount", 20000)));
+    }
 }

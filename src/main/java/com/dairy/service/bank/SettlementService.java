@@ -17,6 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -172,6 +173,14 @@ public class SettlementService {
         o.put("youngBills", Math.round(youngBills));
         o.put("carries", carries);
         o.put("topUps", topUps(settled));
+        // Recommended carry to next month: what leaves the profit that pays exactly the minimum.
+        double target = pct > 0 ? minimum * 100 / pct : 0;
+        double lactationCost = herdBills - out + in;
+        double carryable = carryable(ym, carryList).stream().mapToDouble(Carryable::left).sum();
+        o.put("targetProfit", Math.round(target));
+        o.put("carryable", Math.round(carryable));
+        o.put("recommendCarry", Math.round(Math.max(0, Math.min(carryable, lactationCost - (milk - target)))));
+        o.put("monthOver", !LocalDate.now().isBefore(ym.atEndOfMonth()));
         if (lock != null) {
             // Locked: the agreed figures, whatever has changed in the ledger since.
             Map<String, Object> st = new LinkedHashMap<>();
@@ -230,6 +239,66 @@ public class SettlementService {
         c.setCreatedAt(LocalDateTime.now());
         c.setCreatedBy(currentUser());
         carryRepository.save(c);
+        return sheet(month);
+    }
+
+    /** A feed or fodder bill of the lactation side and how much of it can still be carried out. */
+    record Carryable(Expense bill, double left) {}
+
+    /** Feed and fodder bills of the lactation side, largest first, less what is already carried out. */
+    List<Carryable> carryable(YearMonth ym, List<CarryForward> carryList) {
+        Map<Long, Double> carried = new HashMap<>();
+        for (CarryForward c : carryList) {
+            if (c.isCancelled() || c.isAlreadyInLedger() || c.getExpenseId() == null || !ym.toString().equals(c.getFromMonth())) continue;
+            carried.merge(c.getExpenseId(), c.getAmount(), Double::sum);
+        }
+        List<Carryable> out = new ArrayList<>();
+        for (Bill b : bills(ym)) {
+            if (!CostSide.HERD.equals(b.side()) || !("FEED".equals(b.group()) || "FODDER".equals(b.group()))) continue;
+            double left = Math.round(b.expense().getAmount() - carried.getOrDefault(b.expense().getId(), 0.0));
+            if (left > 0) out.add(new Carryable(b.expense(), left));
+        }
+        out.sort(Comparator.comparingDouble(Carryable::left).reversed());
+        return out;
+    }
+
+    /**
+     * Carries this amount to next month, taken from the month's largest feed and fodder bills first
+     * (each part is a carry-forward with that bill's date and description). Body: amount.
+     */
+    @Transactional
+    public Map<String, Object> carryAmount(String month, Map<String, Object> body) {
+        YearMonth ym = parse(month);
+        notSettled(month);
+        String next = ym.plusMonths(1).toString();
+        notSettled(next);
+        double amount;
+        try {
+            amount = Math.round(Double.parseDouble(String.valueOf(body.get("amount"))));
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("Enter the amount");
+        }
+        if (amount <= 0) throw new IllegalArgumentException("Enter the amount");
+        List<Carryable> bills = carryable(ym, carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month));
+        double total = bills.stream().mapToDouble(Carryable::left).sum();
+        if (amount > total + 0.5) throw new IllegalArgumentException("More than the feed and fodder bills (" + Math.round(total) + ")");
+        double left = amount;
+        for (Carryable b : bills) {
+            if (left <= 0) break;
+            double part = Math.min(left, b.left());
+            CarryForward c = new CarryForward();
+            c.setExpenseId(b.bill().getId());
+            c.setSourceDate(b.bill().getDate());
+            String purpose = trim(b.bill().getDescription());
+            c.setPurpose(purpose.length() > 300 ? purpose.substring(0, 300) : purpose);
+            c.setAmount(part);
+            c.setFromMonth(month);
+            c.setToMonth(next);
+            c.setCreatedAt(LocalDateTime.now());
+            c.setCreatedBy(currentUser());
+            carryRepository.save(c);
+            left -= part;
+        }
         return sheet(month);
     }
 

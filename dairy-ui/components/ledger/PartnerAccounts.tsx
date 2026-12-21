@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Ban, Check, Lock, Unlock, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Check, ListTree, Lock, Unlock, Wand2, X } from 'lucide-react';
 import api from '@/lib/api';
 
 /** The partner accounts for one month (see SettlementService): sides, carry-forwards, pay, meeting lock. */
@@ -21,6 +21,8 @@ export interface Sheet {
   /** expense id → HERD (lactation), YOUNG (heifers & calves), PARTNER (partner's own pay) or OUT (unaccounted). */
   sides: Record<string, string>;
   settled: { at: string; by: string; notes?: string | null } | null; canReopen: boolean;
+  /** Carry to next month that leaves targetProfit (pays exactly the minimum); carryable = feed bills left to carry. */
+  recommendCarry?: number; carryable?: number; targetProfit?: number; monthOver?: boolean;
 }
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -73,12 +75,20 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   const [cancelling, setCancelling] = useState<Carry | null>(null);
   const [tick, setTick] = useState(false);
   const [notes, setNotes] = useState('');
-  useEffect(() => { setTick(false); setNotes(''); }, [sheet?.month]);
+  const [breakdown, setBreakdown] = useState(false);
+  const [carryAmt, setCarryAmt] = useState('');
+  useEffect(() => { setTick(false); setNotes(''); setBreakdown(false); setCarryAmt(''); }, [sheet?.month]);
   if (!sheet) return null;
   const m = sheet.month;
   const locked = !!sheet.settled;
   const carriedIn = sheet.carries.filter(c => c.toMonth === m);
   const carriedOut = sheet.carries.filter(c => c.fromMonth === m);
+  const live = (c: Carry) => !c.cancelled;
+  const next = shiftMonth(m, 1);
+  const carryNum = Math.max(0, Math.round(Number(carryAmt) || 0));
+  const profitAfter = sheet.profit + carryNum;
+  const payAfter = Math.max(sheet.minimum, Math.round(profitAfter * sheet.sharePercent / 100));
+  const canCarry = !locked && (sheet.carryable ?? 0) > 0;
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
@@ -87,15 +97,74 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
 
         {/* Lactation (shared) | Heifers & calves (owner): tap to list those bills */}
         <div className="grid grid-cols-2 divide-x divide-border-custom border-b border-border-custom">
-          <button type="button" onClick={() => onFilter('HERD')} className="p-4 text-left hover:bg-surface2">
-            <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Lactation</div>
-            <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut + sheet.carriedIn)}</div>
-          </button>
+          <div className="relative">
+            <button type="button" onClick={() => onFilter('HERD')} className="w-full p-4 text-left hover:bg-surface2">
+              <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Lactation</div>
+              <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut + sheet.carriedIn)}</div>
+            </button>
+            <button type="button" onClick={() => setBreakdown(b => !b)} aria-label="Breakdown" aria-expanded={breakdown} title="Breakdown"
+              className={`absolute top-3 right-3 p-1.5 rounded-lg border ${breakdown ? 'border-brand text-brand' : 'border-border-custom text-text2'} hover:text-brand`}>
+              <ListTree size={14} />
+            </button>
+          </div>
           <button type="button" onClick={() => onFilter('YOUNG')} className="p-4 text-left hover:bg-surface2">
             <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Heifers</div>
             <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.youngBills)}</div>
           </button>
         </div>
+
+        {breakdown && (
+          <div className="border-b border-border-custom px-4 py-2 bg-surface2/40">
+            {[
+              { key: 'in', sign: '+', rows: carriedIn.filter(live).map(c => ({ id: `i${c.id}`, text: c.purpose || '—', sub: `${c.sourceDate ?? ''} · ${monthName(c.fromMonth)} → ${monthName(c.toMonth)}`, amount: c.amount })) },
+              { key: 'bills', sign: '', rows: sheet.herd.map(b => ({ id: `b${b.id}`, text: b.description || b.category, sub: b.date, amount: b.amount })) },
+              { key: 'out', sign: '−', rows: carriedOut.filter(live).map(c => ({ id: `o${c.id}`, text: c.purpose || '—', sub: `${c.sourceDate ?? ''} · → ${monthName(c.toMonth)}`, amount: c.amount })) },
+            ].filter(g => g.rows.length > 0).map(g => (
+              <div key={g.key} className="py-1 border-b border-border-custom last:border-b-0">
+                {g.rows.map(r => (
+                  <div key={r.id} className="flex items-center gap-2 py-1 text-[12px] font-bold text-text">
+                    <span className={`w-4 text-center font-black ${g.key === 'in' ? 'text-danger' : g.key === 'out' ? 'text-brand' : 'text-text3'}`}>{g.sign}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="truncate">{r.text}</div>
+                      <div className="text-[11px] text-text3">{r.sub}</div>
+                    </div>
+                    <span className="tabular-nums">{rupees(r.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {canCarry && (
+          <div className="border-b border-border-custom px-4 py-3 space-y-2">
+            <div className="text-[10px] font-black text-text3 uppercase tracking-widest inline-flex items-center gap-1">
+              <ArrowRight size={11} /> {monthName(next)}
+            </div>
+            <div className="flex gap-2">
+              <div className="flex items-center flex-1 bg-white border border-border-custom rounded-lg px-2.5">
+                <span className="text-text3 font-bold">₹</span>
+                <input type="number" min={0} max={sheet.carryable} step={1} value={carryAmt} onChange={e => setCarryAmt(e.target.value)}
+                  aria-label={`Carry to ${monthName(next)}`} placeholder="0"
+                  className="w-full py-2 pl-1 text-[14px] font-bold text-text tabular-nums outline-none" />
+              </div>
+              <button type="button" onClick={() => setCarryAmt(String(sheet.recommendCarry ?? 0))}
+                aria-label="Recommended" title={`Recommended: ${rupees(sheet.recommendCarry ?? 0)} for ${rupees(sheet.targetProfit ?? 0)} profit${sheet.monthOver ? '' : ' (milk so far)'}`}
+                className={`p-2 rounded-lg border ${sheet.monthOver ? 'border-brand text-brand' : 'border-border-custom text-text3'}`}>
+                <Wand2 size={16} />
+              </button>
+              <button type="button" disabled={busy || carryNum <= 0 || carryNum > (sheet.carryable ?? 0)}
+                onClick={async () => { if (await act(() => api.post(`/settlement/${m}/carry-amount`, { amount: carryNum }))) setCarryAmt(''); }}
+                aria-label="Carry" className="px-3 rounded-lg bg-brand text-white disabled:opacity-40"><Check size={16} /></button>
+            </div>
+            {carryNum > 0 && (
+              <div className="grid grid-cols-2 gap-2 text-[12px] font-bold">
+                <div className="text-text3">Profit <span className={`tabular-nums ${profitAfter < 0 ? 'text-danger' : 'text-text'}`}>{rupees(profitAfter)}</span></div>
+                <div className="text-text3 text-right">Salary <span className="tabular-nums text-text">{rupees(payAfter)}</span></div>
+              </div>
+            )}
+          </div>
+        )}
 
         {(carriedIn.length > 0 || carriedOut.length > 0) && (
           <div className="border-b border-border-custom px-4 py-2">

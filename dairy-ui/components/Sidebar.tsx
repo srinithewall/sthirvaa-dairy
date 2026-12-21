@@ -69,6 +69,8 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
   const [reminderTime, setReminderTime] = React.useState('18:00');
   const [reminderStaffs, setReminderStaffs] = React.useState('');
   const [isSavingSettings, setIsSavingSettings] = React.useState(false);
+  // Settlement features (Settings → Settlement), stored by the backend.
+  const [settleFeatures, setSettleFeatures] = React.useState<Record<string, boolean> | null>(null);
   // Module -> can view, from role_permissions. Until it loads, only the bank stays hidden.
   const [canView, setCanView] = React.useState<Record<string, boolean> | null>(null);
 
@@ -92,6 +94,9 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
       
       const staffsRes = await api.get('/settings/milk_production_reminder_staffs').catch(() => null);
       if (staffsRes) setReminderStaffs(staffsRes.data.settingValue);
+
+      const featRes = await api.get('/settlement/features').catch(() => null);
+      setSettleFeatures(featRes ? featRes.data : null);
     } catch (err) {
       console.error('Failed to fetch settings:', err);
     }
@@ -110,7 +115,8 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         settingValue: reminderStaffs,
         description: 'Comma-separated usernames/employee IDs of staff members who should receive notifications'
       });
-      showToast('Notification settings saved');
+      if (settleFeatures) await api.put('/settlement/features', settleFeatures);
+      showToast('Settings saved');
       setShowSettingsModal(false);
     } catch (err) {
       console.error('Failed to save settings:', err);
@@ -473,7 +479,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                 <Settings size={20} className="text-accent" />
               </div>
               <div className="text-left">
-                <h2 className="text-base sm:text-lg font-bold">Notification Settings</h2>
+                <h2 className="text-base sm:text-lg font-bold">Settings</h2>
                 <p className="text-[9px] sm:text-[10px] text-accent font-semibold tracking-wider uppercase">Sthirvaa Farms • Configurations</p>
               </div>
             </div>
@@ -486,7 +492,8 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
           </div>
           
           {/* Body */}
-          <div className="p-5 space-y-4 text-left">
+          <div className="p-5 space-y-4 text-left max-h-[70vh] overflow-y-auto">
+            <div className="text-[11px] font-black text-brand uppercase tracking-widest">Notifications</div>
             <div>
               <label className="block text-xs font-bold text-text2 uppercase tracking-wide mb-1">
                 Reminder Time (HH:mm)
@@ -517,6 +524,28 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                 Enter usernames or emails of staff members who should receive this push notification.
               </p>
             </div>
+
+            {settleFeatures && (
+              <div className="pt-4 border-t border-border-custom">
+                <div className="text-[11px] font-black text-brand uppercase tracking-widest mb-2">Settlement</div>
+                <div className="space-y-1">
+                  {([
+                    ['partnerShareLactation', 'Partner share – Lactation'],
+                    ['partnerShareHeifers', 'Partner share – Heifers'],
+                    ['carryForward', 'Expenses carry forward'],
+                    ['paySalary', 'Pay salary'],
+                    ['monthlyMeeting', 'Monthly meeting lock'],
+                  ] as const).map(([key, label]) => (
+                    <label key={key} className="flex items-center gap-3 py-1.5 text-sm font-bold text-text cursor-pointer">
+                      <input type="checkbox" checked={!!settleFeatures[key]}
+                        onChange={e => setSettleFeatures(f => f ? { ...f, [key]: e.target.checked } : f)}
+                        className="w-4 h-4 accent-[#1b4332]" />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           
           {/* Footer */}

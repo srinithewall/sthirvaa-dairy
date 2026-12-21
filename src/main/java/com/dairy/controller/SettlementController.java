@@ -48,6 +48,19 @@ public class SettlementController {
         return settlementService.carriedIn(month, body);
     }
 
+    /** Settlement features turned on or off under Settings. */
+    @GetMapping("/features")
+    @PreAuthorize("@ss.can('LEDGER', 'VIEW')")
+    public Map<String, Boolean> features() {
+        return settlementService.features();
+    }
+
+    @PutMapping("/features")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Boolean> saveFeatures(@RequestBody Map<String, Object> body) {
+        return settlementService.saveFeatures(body);
+    }
+
     /** The original bill behind a carried-in line: store bill lines, payments, balance. */
     @GetMapping("/carry/{id}/bill")
     @PreAuthorize("@ss.can('LEDGER', 'VIEW')")

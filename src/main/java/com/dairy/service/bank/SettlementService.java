@@ -11,6 +11,8 @@ import com.dairy.repo.bank.CarryForwardRepository;
 import com.dairy.repo.bank.MonthSettlementRepository;
 import com.dairy.repo.bank.SalaryRuleRepository;
 import com.dairy.repo.store.StorePurchaseRepository;
+import com.dairy.repository.SettingRepository;
+import com.dairy.model.Setting;
 import com.dairy.model.store.StorePurchase;
 import com.dairy.model.store.StorePurchaseLine;
 import com.dairy.service.CostSide;
@@ -48,6 +50,46 @@ public class SettlementService {
     @Autowired private StaffRepository staffRepository;
     @Autowired private SalaryRuleRepository ruleRepository;
     @Autowired(required = false) private StorePurchaseRepository purchaseRepository;
+    @Autowired(required = false) private SettingRepository settingRepository;
+
+    /** Settlement features an admin turns on or off under Settings, with their defaults. */
+    public static final Map<String, Boolean> FEATURE_DEFAULTS;
+    static {
+        Map<String, Boolean> d = new LinkedHashMap<>();
+        d.put("partnerShareLactation", true);  // partner share (and Pay) on the lactation side
+        d.put("partnerShareHeifers", false);   // heifer & calf bills shared with the partner too
+        d.put("carryForward", true);           // carry bills between months
+        d.put("paySalary", true);              // Pay button for the partner's share
+        d.put("monthlyMeeting", true);         // monthly meeting tick that locks the month
+        FEATURE_DEFAULTS = Collections.unmodifiableMap(d);
+    }
+    private static final String FEATURE_KEY = "settlement.";
+
+    public Map<String, Boolean> features() {
+        Map<String, Boolean> out = new LinkedHashMap<>(FEATURE_DEFAULTS);
+        if (settingRepository == null) return out;
+        for (String k : FEATURE_DEFAULTS.keySet()) {
+            settingRepository.findById(FEATURE_KEY + k).ifPresent(st -> out.put(k, "true".equalsIgnoreCase(st.getSettingValue())));
+        }
+        return out;
+    }
+
+    /** Saves the switches given (unknown names are ignored). */
+    @Transactional
+    public Map<String, Boolean> saveFeatures(Map<String, Object> body) {
+        for (String k : FEATURE_DEFAULTS.keySet()) {
+            if (body == null || !body.containsKey(k)) continue;
+            boolean on = Boolean.TRUE.equals(body.get(k)) || "true".equalsIgnoreCase(String.valueOf(body.get(k)));
+            settingRepository.save(new Setting(FEATURE_KEY + k, String.valueOf(on), "Settlement feature switch"));
+        }
+        return features();
+    }
+
+    private boolean feature(String k) { return Boolean.TRUE.equals(features().get(k)); }
+
+    private void carryOn() {
+        if (!feature("carryForward")) throw new IllegalArgumentException("Carry forward is turned off in Settings");
+    }
     @Autowired private CarryForwardRepository carryRepository;
     @Autowired private MonthSettlementRepository settlementRepository;
 
@@ -164,7 +206,9 @@ public class SettlementService {
         }
         double pct = rule != null && rule.getSharePercent() != null ? rule.getSharePercent() : 50;
         double minimum = rule != null && rule.getAuditAmount() != null ? rule.getAuditAmount() : 0;
-        Pay p = pay(milk, herdBills, in, out, pct, minimum, owedBefore);
+        Map<String, Boolean> features = features();
+        boolean heifersShared = Boolean.TRUE.equals(features.get("partnerShareHeifers"));
+        Pay p = pay(milk, herdBills + (heifersShared ? youngBills : 0), in, out, pct, minimum, owedBefore);
         MonthSettlement lock = settled.stream().filter(s -> s.getMonth().equals(month)).findFirst().orElse(null);
 
         Map<String, Object> o = new LinkedHashMap<>();
@@ -188,6 +232,8 @@ public class SettlementService {
         o.put("youngBills", Math.round(youngBills));
         o.put("carries", carries);
         o.put("partnerPaid", Math.round(partnerPaid));
+        o.put("features", features);
+        o.put("heifersShared", heifersShared);
         o.put("paidToPartner", paidToPartner);
         o.put("topUps", topUps(settled));
         // Recommended carry to next month: what leaves the profit that pays exactly the minimum.
@@ -229,6 +275,7 @@ public class SettlementService {
     public Map<String, Object> carry(String month, Map<String, Object> body) {
         YearMonth from = parse(month);
         notSettled(month);
+        carryOn();
         Long expenseId = body.get("expenseId") instanceof Number n ? n.longValue() : null;
         Expense bill = expenseId == null ? null : expenseRepository.findById(expenseId)
                 .orElseThrow(() -> new NoSuchElementException("Bill " + expenseId + " not found"));
@@ -287,6 +334,7 @@ public class SettlementService {
     public Map<String, Object> carryAmount(String month, Map<String, Object> body) {
         YearMonth ym = parse(month);
         notSettled(month);
+        carryOn();
         String next = ym.plusMonths(1).toString();
         notSettled(next);
         double amount;
@@ -324,6 +372,7 @@ public class SettlementService {
     public Map<String, Object> carryBills(String month, Map<String, Object> body) {
         YearMonth ym = parse(month);
         notSettled(month);
+        carryOn();
         String next = ym.plusMonths(1).toString();
         notSettled(next);
         Set<Long> ids = new HashSet<>();
@@ -369,6 +418,7 @@ public class SettlementService {
     public Map<String, Object> carriedIn(String month, Map<String, Object> body) {
         YearMonth to = parse(month);
         notSettled(month);
+        carryOn();
         Long expenseId = body.get("expenseId") instanceof Number n ? n.longValue() : null;
         if (expenseId == null) throw new IllegalArgumentException("Choose the bill");
         Expense bill = expenseRepository.findById(expenseId)
@@ -515,6 +565,7 @@ public class SettlementService {
     public Map<String, Object> settle(String month, String notes) {
         parse(month);
         notSettled(month);
+        if (!feature("monthlyMeeting")) throw new IllegalArgumentException("The monthly meeting is turned off in Settings");
         Map<String, Object> s = sheet(month);
         SalaryRule rule = partnerRule();
         MonthSettlement m = new MonthSettlement();

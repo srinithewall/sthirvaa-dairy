@@ -24,6 +24,9 @@ export interface Sheet {
   /** Carry to next month that leaves targetProfit (pays exactly the minimum); carryable = feed bills left to carry. */
   recommendCarry?: number; carryable?: number; targetProfit?: number; monthOver?: boolean;
   /** The partner's own pay bills this month (what was actually paid against the share). */
+  /** Settings → Settlement switches. */
+  features?: Partial<Record<'partnerShareLactation' | 'partnerShareHeifers' | 'carryForward' | 'paySalary' | 'monthlyMeeting', boolean>>;
+  heifersShared?: boolean;
   partnerPaid?: number; paidToPartner?: { id: number; date: string | null; amount: number; description?: string | null }[];
 }
 
@@ -63,7 +66,7 @@ export function useMeetingDue() {
   useEffect(() => {
     if (new Date().getDate() < 6) return;
     const last = shiftMonth(thisMonth(), -1);
-    api.get(`/settlement/${last}`).then(r => setDue(r.data.settled ? null : last)).catch(() => setDue(null));
+    api.get(`/settlement/${last}`).then(r => setDue(r.data.settled || r.data.features?.monthlyMeeting === false ? null : last)).catch(() => setDue(null));
   }, []);
   return due;
 }
@@ -126,12 +129,14 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
   const pickedTotal = lefts.filter(b => picked.includes(b.id)).reduce((t, b) => t + b.left, 0);
   // Recommended: what leaves the profit that pays exactly the minimum.
   const recommended = Math.min(leftTotal, Math.max(0, Math.round((sheet.targetProfit ?? 0) - sheet.profit)));
-  const canCarry = !locked && leftTotal > 0;
+  const feat = (k: keyof NonNullable<Sheet['features']>) => sheet.features?.[k] !== false && (k !== 'partnerShareHeifers' || !!sheet.features?.[k]);
+  const carryOn = feat('carryForward');
+  const canCarry = !locked && carryOn && leftTotal > 0;
   const carryNum = Math.max(0, Math.round(Number(carryAmt) || 0));
   const expenseShown = expenseIn !== '' ? expenseIn : String(Math.round(lactation - carryNum));
   // Profit from what is ticked (what will actually move), else from the amount typed.
   const moving = picked.length > 0 ? pickedTotal : carryNum;
-  const profitAfter = Math.round(sheet.milk - (lactation - moving));
+  const profitAfter = Math.round(sheet.milk - (lactation - moving) - (sheet.heifersShared ? sheet.youngBills : 0));
   // Partner share: their percent of the profit (after any carry being set up); blank when there is no profit.
   const shareNow = locked ? sheet.share : Math.round(profitAfter * sheet.sharePercent / 100);
   const pick = (amount: string) => {
@@ -230,7 +235,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
                   const left = id == null ? 0 : Math.round(c.amount - outOf(id));
                   return (
                     <label key={c.id} className={`flex items-center gap-2 py-1 text-[12px] font-bold ${id != null && left <= 0 ? 'text-text3' : 'text-text'} ${id != null && left > 0 ? 'cursor-pointer' : ''}`}>
-                      {!locked && (
+                      {!locked && carryOn && (
                         <input type="checkbox" disabled={id == null || left <= 0 || busy} checked={id != null && picked.includes(id)}
                           aria-label={`Carry to ${monthName(next)}`} onChange={() => id != null && toggle(id)}
                           className="w-4 h-4 accent-[#1b4332] shrink-0" />
@@ -264,7 +269,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
                 const on = picked.includes(b.id);
                 return (
                   <label key={b.id} className={`flex items-center gap-2 py-1 text-[12px] font-bold ${left > 0 ? 'text-text cursor-pointer' : 'text-text3'}`}>
-                    {!locked && (
+                    {!locked && carryOn && (
                       <input type="checkbox" disabled={left <= 0 || busy} checked={on} aria-label={`Carry to ${monthName(next)}`}
                         onChange={() => toggle(b.id)}
                         className="w-4 h-4 accent-[#1b4332] shrink-0" />
@@ -319,7 +324,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
                   </div>
                 </div>
               )}
-              {picked.length > 0 && !locked && (
+              {picked.length > 0 && !locked && carryOn && (
                 <button type="button" disabled={busy}
                   onClick={async () => { if (await act(() => api.post(`/settlement/${m}/carry-bills`, { expenseIds: picked }))) { setPicked([]); setCarryAmt(''); setExpenseIn(''); } }}
                   className="mt-2 w-full py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">
@@ -333,7 +338,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
         )}
 
         <div className="p-6 space-y-3">
-          {view === 'HERD' && (<>
+          {((view === 'HERD' && feat('partnerShareLactation')) || (view === 'YOUNG' && feat('partnerShareHeifers'))) && (<>
           <button type="button" onClick={() => setShowPay(true)}
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
             <span>Partner Share</span><span className="tabular-nums">{shareNow > 0 ? rupees(shareNow) : ''}</span>
@@ -344,6 +349,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
             const today = new Date().toISOString().slice(0, 10);
             const payDate = today < last ? today : last;
             const canPay = !locked && !!sheet.monthOver && balance > 0;
+            if (!feat('paySalary') && (sheet.paidToPartner ?? []).length === 0) return null;
             const payButton = (
               <div className="flex gap-2">
                 <button type="button" disabled={!canPay || busy}
@@ -381,7 +387,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
                 <div className={`flex justify-between pt-1 border-t border-border-custom font-black ${balance > 0 ? 'text-danger' : 'text-text3'}`}>
                   <span>Balance</span><span className="tabular-nums">{balance === 0 ? '' : `${balance < 0 ? '−' : ''}${rupees(Math.abs(balance))}`}</span>
                 </div>
-                {balance > 0 && <div className="pt-1">{payButton}</div>}
+                {balance > 0 && feat('paySalary') && <div className="pt-1">{payButton}</div>}
               </div>
             );
           })()}
@@ -401,7 +407,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
                 {sheet.settled!.by} · {new Date(sheet.settled!.at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
               </div>
             </div>
-          ) : (
+          ) : !feat('monthlyMeeting') ? null : (
             <>
               <label className="flex items-center gap-2 text-[13px] font-black text-text cursor-pointer">
                 <input type="checkbox" checked={tick} onChange={e => setTick(e.target.checked)} className="w-4 h-4 accent-[#1b4332]" />

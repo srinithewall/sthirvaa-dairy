@@ -114,10 +114,22 @@ public class SettlementService {
         }
         List<Map<String, Object>> herd = new ArrayList<>(), young = new ArrayList<>();
         Map<Long, String> sides = new LinkedHashMap<>();
-        double herdBills = 0, youngBills = 0, markedInAmount = 0;
+        double herdBills = 0, youngBills = 0, markedInAmount = 0, partnerPaid = 0;
+        List<Map<String, Object>> paidToPartner = new ArrayList<>();
         for (Bill b : bills(ym)) {
             Expense e = b.expense();
             sides.put(e.getId(), b.side());
+            if ("PARTNER".equals(b.side())) {
+                // The partner's own pay bills this month: what was actually paid against the share.
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", e.getId());
+                m.put("date", e.getDate() == null ? null : e.getDate().toString());
+                m.put("amount", Math.round(e.getAmount()));
+                m.put("description", e.getDescription());
+                paidToPartner.add(m);
+                partnerPaid += e.getAmount();
+                continue;
+            }
             if (CostSide.YOUNG.equals(b.side())) { young.add(line(e, b.group())); youngBills += e.getAmount(); }
             else if (CostSide.HERD.equals(b.side())) {
                 // A marked bill counts as carried in, not as one of the month's own bills (same total).
@@ -176,6 +188,8 @@ public class SettlementService {
         o.put("young", young);
         o.put("youngBills", Math.round(youngBills));
         o.put("carries", carries);
+        o.put("partnerPaid", Math.round(partnerPaid));
+        o.put("paidToPartner", paidToPartner);
         o.put("topUps", topUps(settled));
         // Recommended carry to next month: what leaves the profit that pays exactly the minimum.
         double target = pct > 0 ? minimum * 100 / pct : 0;

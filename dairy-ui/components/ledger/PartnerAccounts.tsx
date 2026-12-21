@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Ban, Check, Link2, ListTree, Lock, Undo2, Unlock, Wand2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Check, ChevronLeft, ChevronRight, Link2, ListTree, Lock, Undo2, Unlock, Wand2, X } from 'lucide-react';
 import api from '@/lib/api';
 
 /** The partner accounts for one month (see SettlementService): sides, carry-forwards, pay, meeting lock. */
@@ -23,6 +23,8 @@ export interface Sheet {
   settled: { at: string; by: string; notes?: string | null } | null; canReopen: boolean;
   /** Carry to next month that leaves targetProfit (pays exactly the minimum); carryable = feed bills left to carry. */
   recommendCarry?: number; carryable?: number; targetProfit?: number; monthOver?: boolean;
+  /** The partner's own pay bills this month (what was actually paid against the share). */
+  partnerPaid?: number; paidToPartner?: { id: number; date: string | null; amount: number; description?: string | null }[];
 }
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -86,8 +88,10 @@ export function pickClosest(bills: { id: number; left: number }[], target: numbe
 }
 
 /** The settlement window: Lactation | Revenue, carry-forwards, salary, monthly meeting tick. */
-export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
+export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMonth }: {
   ps: PartnerSheet; isAdmin: boolean; onClose: () => void; onFilter: (side: 'HERD' | 'YOUNG') => void;
+  /** Step the window to the previous (-1) or next (+1) month. */
+  onMonth?: (delta: number) => void;
 }) {
   const { sheet, busy, err, act } = ps;
   const [showPay, setShowPay] = useState(false);
@@ -145,7 +149,22 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
       <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <Band title={<>{monthName(m)}{locked && <Lock size={18} />}</>} onClose={onClose} sticky />
+        <Band onClose={onClose} sticky title={
+          <>
+            {onMonth && (
+              <button type="button" onClick={() => onMonth(-1)} aria-label="Previous month" className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10">
+                <ChevronLeft size={22} />
+              </button>
+            )}
+            <span className="inline-flex items-center gap-2 min-w-[150px] justify-center">{monthName(m)}{locked && <Lock size={18} />}</span>
+            {onMonth && (
+              <button type="button" onClick={() => onMonth(1)} disabled={m >= thisMonth()} aria-label="Next month"
+                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent">
+                <ChevronRight size={22} />
+              </button>
+            )}
+          </>
+        } />
 
         {/* Lactation (shared with the partner) | Heifers (the company's own) */}
         <div className="px-4 pt-3 pb-1">
@@ -317,6 +336,21 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
             <span>Partner Share</span><span className="tabular-nums">{shareNow > 0 ? rupees(shareNow) : ''}</span>
           </button>
+          {(sheet.paidToPartner ?? []).length > 0 && (() => {
+            const balance = Math.max(0, shareNow) - (sheet.partnerPaid ?? 0);
+            return (
+              <div className="px-3 space-y-1 text-[13px] font-bold">
+                {(sheet.paidToPartner ?? []).map(p => (
+                  <div key={p.id} className="flex justify-between text-text2" title={p.description ?? undefined}>
+                    <span>Paid · {dayMonth(p.date)}</span><span className="tabular-nums">{rupees(p.amount)}</span>
+                  </div>
+                ))}
+                <div className={`flex justify-between pt-1 border-t border-border-custom font-black ${balance > 0 ? 'text-danger' : 'text-text3'}`}>
+                  <span>Balance</span><span className="tabular-nums">{balance === 0 ? '' : `${balance < 0 ? '−' : ''}${rupees(Math.abs(balance))}`}</span>
+                </div>
+              </div>
+            );
+          })()}
 
           {locked ? (
             <div className="space-y-1.5">
@@ -492,6 +526,7 @@ function CancelCarry({ carry, busy, onClose, onConfirm }: {
   const [effect, setEffect] = useState<CancelEffect[] | null>(null);
   const [loadErr, setLoadErr] = useState('');
   const [reason, setReason] = useState('');
+  const [needReason, setNeedReason] = useState(false);
   useEffect(() => {
     api.get(`/settlement/carry/${carry.id}/cancel-preview`).then(r => setEffect(r.data))
       .catch(e => setLoadErr(e?.response?.data?.message || 'Could not load'));
@@ -532,11 +567,14 @@ function CancelCarry({ carry, busy, onClose, onConfirm }: {
               ))}
             </div>
           )}
-          <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="Reason" aria-label="Reason"
-            className="w-full bg-surface2 border border-border-custom rounded-lg px-3 py-2 text-[13px] text-text" />
+          <div>
+            <textarea value={reason} onChange={e => { setReason(e.target.value); setNeedReason(false); }} rows={2} placeholder="Reason" aria-label="Reason"
+              className={`w-full bg-surface2 border rounded-lg px-3 py-2 text-[13px] text-text ${needReason ? 'border-danger' : 'border-border-custom'}`} />
+            {needReason && <div className="text-[12px] font-bold text-danger mt-1">Enter a reason</div>}
+          </div>
           <div className="flex gap-2 justify-end">
             <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg border border-border-custom text-[12px] font-bold text-text2">Keep</button>
-            <button type="button" disabled={busy || !effect || !reason.trim()} onClick={() => onConfirm(reason.trim())}
+            <button type="button" disabled={busy} onClick={() => { if (!reason.trim()) { setNeedReason(true); return; } onConfirm(reason.trim()); }}
               className="px-4 py-2 rounded-lg bg-danger text-white text-[12px] font-black disabled:opacity-50 inline-flex items-center gap-1">
               <Undo2 size={14} /> Undo
             </button>

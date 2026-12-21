@@ -969,8 +969,8 @@ function LedgerPage() {
       {/* Entry Modal */}
       {(selectedCategory || editingTransaction) && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl">
-            <div className={`p-6 text-center text-white flex flex-col items-center gap-2 ${ (selectedCategory?.type || editingTransaction?.type) === 'EXPENSE' ? 'bg-danger' : 'bg-brand'}`}>
+          <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+            <div className={`p-6 text-center text-white flex flex-col items-center gap-2 shrink-0 ${ (selectedCategory?.type || editingTransaction?.type) === 'EXPENSE' ? 'bg-danger' : 'bg-brand'}`}>
               <div className="w-full flex justify-end mb-[-24px]">
                 <button onClick={() => { setSelectedCategory(null); setEditingTransaction(null); setUnaccounted(false); setFeedInfo(EMPTY_FEED_INFO); setMoreOpen(false); setPendingFiles([]); }} className="text-white/80 hover:text-white"><X size={24}/></button>
               </div>
@@ -979,7 +979,7 @@ function LedgerPage() {
               </div>
             </div>
             
-            <div className="p-8">
+            <div className="p-6 sm:p-8 overflow-y-auto min-h-0">
               {SHOW_POULTRY && <div className="mb-6">
                 <label className="block text-[11px] font-bold text-text3 uppercase mb-2">For</label>
                 <div className="grid grid-cols-2 gap-2">
@@ -1195,7 +1195,7 @@ function LedgerPage() {
       {/* New Category Modal */}
       {showCategoryModal && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl">
+          <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[92vh] overflow-y-auto">
             <div className={`p-6 text-center text-white bg-brand`}>
                <div className="w-full flex justify-end mb-[-24px]">
                 <button onClick={() => setShowCategoryModal(false)} className="text-white/80 hover:text-white"><X size={24}/></button>

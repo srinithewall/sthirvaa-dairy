@@ -66,6 +66,25 @@ export function useMeetingDue() {
   return due;
 }
 
+/**
+ * Bills to carry for a target amount: up to `max` bills, each time the one closest to what is still left
+ * (it may go over by at most `tolerance`), and only while it brings the total closer to the target.
+ * E.g. 50,000 → 46,840, then 2,900 for the 3,160 left, then 250 for the 260 left.
+ */
+export function pickClosest(bills: { id: number; left: number }[], target: number, max = 4, tolerance = 1000): number[] {
+  const ids: number[] = [];
+  let rem = Math.round(target);
+  while (ids.length < max && rem > 0) {
+    const best = bills
+      .filter(b => b.left > 0 && !ids.includes(b.id) && b.left <= rem + tolerance)
+      .sort((a, b) => Math.abs(a.left - rem) - Math.abs(b.left - rem))[0];
+    if (!best || Math.abs(rem - best.left) >= rem) break;
+    ids.push(best.id);
+    rem -= best.left;
+  }
+  return ids;
+}
+
 /** The settlement window: Lactation | Heifers totals, carry-forwards, salary, monthly meeting tick. */
 export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   ps: PartnerSheet; isAdmin: boolean; onClose: () => void; onFilter: (side: 'HERD' | 'YOUNG') => void;
@@ -86,12 +105,25 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   const carriedOut = sheet.carries.filter(c => c.fromMonth === m);
   const live = (c: Carry) => !c.cancelled;
   const next = shiftMonth(m, 1);
-  const carryNum = Math.max(0, Math.round(Number(carryAmt) || 0));
-  const profitAfter = sheet.profit + carryNum;
+  // What is left of each of the month's lactation bills after what is already carried out.
+  const lefts = sheet.herd.map(b => ({
+    id: b.id,
+    left: Math.round(b.amount - carriedOut.filter(c => live(c) && c.expenseId === b.id).reduce((u, c) => u + c.amount, 0)),
+  }));
+  const leftTotal = lefts.reduce((t, b) => t + Math.max(0, b.left), 0);
+  const pickedTotal = lefts.filter(b => picked.includes(b.id)).reduce((t, b) => t + b.left, 0);
+  // Recommended: what leaves the profit that pays exactly the minimum.
+  const recommended = Math.min(leftTotal, Math.max(0, Math.round((sheet.targetProfit ?? 0) - sheet.profit)));
+  const canCarry = !locked && leftTotal > 0;
+  const moving = picked.length > 0 ? pickedTotal : 0;
+  const profitAfter = sheet.profit + moving;
   const payAfter = Math.max(sheet.minimum, Math.round(profitAfter * sheet.sharePercent / 100));
-  const canCarry = !locked && (sheet.carryable ?? 0) > 0;
-  const pickedTotal = sheet.herd.filter(b => picked.includes(b.id)).reduce((t, b) => t + b.amount
-    - carriedOut.filter(c => live(c) && c.expenseId === b.id).reduce((u, c) => u + c.amount, 0), 0);
+  const pick = (amount: string) => {
+    setCarryAmt(amount);
+    const n = Math.round(Number(amount) || 0);
+    setPicked(n > 0 ? pickClosest(lefts, n) : []);
+    if (n > 0) setBreakdown(true);
+  };
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
@@ -163,7 +195,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
               })}
               {picked.length > 0 && !locked && (
                 <button type="button" disabled={busy}
-                  onClick={async () => { if (await act(() => api.post(`/settlement/${m}/carry-bills`, { expenseIds: picked }))) setPicked([]); }}
+                  onClick={async () => { if (await act(() => api.post(`/settlement/${m}/carry-bills`, { expenseIds: picked }))) { setPicked([]); setCarryAmt(''); } }}
                   className="mt-2 w-full py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">
                   <ArrowRight size={14} /> {monthName(next)} <span className="tabular-nums">{rupees(pickedTotal)}</span>
                 </button>
@@ -180,21 +212,19 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
             <div className="flex gap-2">
               <div className="flex items-center flex-1 bg-white border border-border-custom rounded-lg px-2.5">
                 <span className="text-text3 font-bold">₹</span>
-                <input type="number" min={0} max={sheet.carryable} step={1} value={carryAmt} onChange={e => setCarryAmt(e.target.value)}
+                <input type="number" min={0} max={leftTotal} step={1} value={carryAmt} onChange={e => pick(e.target.value)}
                   aria-label={`Carry to ${monthName(next)}`} placeholder="0"
                   className="w-full py-2 pl-1 text-[14px] font-bold text-text tabular-nums outline-none" />
               </div>
-              <button type="button" onClick={() => setCarryAmt(String(sheet.recommendCarry ?? 0))}
-                aria-label="Recommended" title={`Recommended: ${rupees(sheet.recommendCarry ?? 0)} for ${rupees(sheet.targetProfit ?? 0)} profit${sheet.monthOver ? '' : ' (milk so far)'}`}
+              <button type="button" onClick={() => pick(String(recommended))}
+                aria-label="Recommended" title={`Recommended: ${rupees(recommended)} for ${rupees(sheet.targetProfit ?? 0)} profit${sheet.monthOver ? '' : ' (milk so far)'}`}
                 className={`p-2 rounded-lg border ${sheet.monthOver ? 'border-brand text-brand' : 'border-border-custom text-text3'}`}>
                 <Wand2 size={16} />
               </button>
-              <button type="button" disabled={busy || carryNum <= 0 || carryNum > (sheet.carryable ?? 0)}
-                onClick={async () => { if (await act(() => api.post(`/settlement/${m}/carry-amount`, { amount: carryNum }))) setCarryAmt(''); }}
-                aria-label="Carry" className="px-3 rounded-lg bg-brand text-white disabled:opacity-40"><Check size={16} /></button>
             </div>
-            {carryNum > 0 && (
+            {picked.length > 0 && (
               <div className="grid grid-cols-2 gap-2 text-[12px] font-bold">
+                <div className="col-span-2 text-text3">Ticked <span className="tabular-nums text-text">{rupees(pickedTotal)}</span> · {picked.length}</div>
                 <div className="text-text3">Profit <span className={`tabular-nums ${profitAfter < 0 ? 'text-danger' : 'text-text'}`}>{rupees(profitAfter)}</span></div>
                 <div className="text-text3 text-right">Salary <span className="tabular-nums text-text">{rupees(payAfter)}</span></div>
               </div>

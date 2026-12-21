@@ -202,7 +202,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
         <div className="grid grid-cols-2 divide-x divide-border-custom border-b border-border-custom">
           <div className="relative">
             <button type="button" onClick={() => onFilter('HERD')} className="w-full p-4 text-left hover:bg-surface2">
-              <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Lactation</div>
+              <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Expenses</div>
               <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut + sheet.carriedIn)}</div>
             </button>
             <button type="button" onClick={() => setBreakdown(b => !b)} aria-label="Breakdown" aria-expanded={breakdown} title="Breakdown"

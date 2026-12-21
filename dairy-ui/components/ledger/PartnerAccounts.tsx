@@ -142,7 +142,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
       <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <Band title={<>{monthName(m)}{locked && <Lock size={18} />}</>} onClose={onClose} />
+        <Band title={<>{monthName(m)}{locked && <Lock size={18} />}</>} onClose={onClose} sticky />
 
         {/* Lactation (shared with the partner) | Heifers (the company's own) */}
         <div className="px-4 pt-3 pb-1">
@@ -430,9 +430,9 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
 }
 
 /** The coloured band at the top of the Ledger's windows: title in white capitals, close at the right. */
-function Band({ title, onClose }: { title: React.ReactNode; onClose: () => void }) {
+function Band({ title, onClose, sticky }: { title: React.ReactNode; onClose: () => void; sticky?: boolean }) {
   return (
-    <div className="p-6 text-center text-white flex flex-col items-center gap-2 bg-brand">
+    <div className={`p-6 text-center text-white flex flex-col items-center gap-2 bg-brand ${sticky ? 'sticky top-0 z-10' : ''}`}>
       <div className="w-full flex justify-end mb-[-24px]">
         <button type="button" onClick={onClose} aria-label="Close" className="text-white/80 hover:text-white"><X size={24} /></button>
       </div>

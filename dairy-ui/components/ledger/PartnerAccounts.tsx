@@ -126,6 +126,8 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   // Profit from what is ticked (what will actually move), else from the amount typed.
   const moving = picked.length > 0 ? pickedTotal : carryNum;
   const profitAfter = Math.round(sheet.milk - (lactation - moving));
+  // Partner share: their percent of the profit (after any carry being set up), never below zero.
+  const shareNow = locked ? sheet.share : Math.max(0, Math.round(profitAfter * sheet.sharePercent / 100));
   const pick = (amount: string) => {
     setCarryAmt(amount);
     const n = Math.round(Number(amount) || 0);
@@ -216,7 +218,16 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
                         <div className="truncate">{c.purpose || '—'}</div>
                         <div className="text-[11px] text-text3">
                           {c.sourceDate ?? ''} · {monthName(c.fromMonth)}
-                          {out.map(o => <span key={o.id} className="text-brand"> · → {monthName(o.toMonth)} {rupees(o.amount)}</span>)}
+                          {isAdmin && !locked && (
+                            <button type="button" aria-label="Cancel carry-forward" title="Cancel" disabled={busy}
+                              onClick={e => { e.preventDefault(); e.stopPropagation(); setCancelling(c); }}
+                              className="ml-1 align-middle text-text3 hover:text-danger"><Ban size={11} className="inline" /></button>
+                          )}
+                          {out.map(o => <span key={o.id} className="text-brand"> · → {monthName(o.toMonth)} {rupees(o.amount)}{isAdmin && !locked && (
+                            <button type="button" aria-label="Cancel carry-forward" title="Cancel" disabled={busy}
+                              onClick={e => { e.preventDefault(); e.stopPropagation(); setCancelling(o); }}
+                              className="ml-1 align-middle text-text3 hover:text-danger"><Ban size={11} className="inline" /></button>
+                          )}</span>)}
                         </div>
                       </div>
                       <span className={`tabular-nums ${id != null && left <= 0 ? 'line-through' : ''}`}>{rupees(id != null && left > 0 ? left : c.amount)}</span>
@@ -245,7 +256,11 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
                       <div className="truncate">{b.description || b.category}</div>
                       <div className="text-[11px] text-text3">
                         {b.date}
-                        {out.map(c => <span key={c.id} className="text-brand"> · → {monthName(c.toMonth)} {rupees(c.amount)}</span>)}
+                        {out.map(c => <span key={c.id} className="text-brand"> · → {monthName(c.toMonth)} {rupees(c.amount)}{isAdmin && !locked && (
+                            <button type="button" aria-label="Cancel carry-forward" title="Cancel" disabled={busy}
+                              onClick={e => { e.preventDefault(); e.stopPropagation(); setCancelling(c); }}
+                              className="ml-1 align-middle text-text3 hover:text-danger"><Ban size={11} className="inline" /></button>
+                          )}</span>)}
                       </div>
                     </div>
                     <span className={`tabular-nums ${left <= 0 ? 'line-through' : ''}`}>{rupees(left > 0 ? left : b.amount)}</span>
@@ -299,39 +314,13 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
             </div>
           </div>
         )}
-
-        {(carriedIn.length > 0 || carriedOut.length > 0) && (
-          <div className="border-b border-border-custom px-4 py-2">
-            {[...carriedIn.map(c => ({ c, dir: 'in' as const })), ...carriedOut.map(c => ({ c, dir: 'out' as const }))].map(({ c, dir }) => (
-              <div key={`${dir}${c.id}`} className={`flex items-center gap-2 py-1.5 text-[12px] font-bold ${c.cancelled ? 'text-text3' : 'text-text'}`}>
-                <span className={`w-5 text-center font-black ${c.cancelled ? '' : dir === 'in' ? 'text-danger' : 'text-brand'}`}>{dir === 'in' ? '+' : '−'}</span>
-                <div className="flex-1 min-w-0">
-                  <div className={`truncate ${c.cancelled ? 'line-through' : ''}`}>{c.purpose || '—'}</div>
-                  <div className="text-[11px] text-text3 truncate">
-                    {c.cancelled
-                      ? <>{c.cancelledBy} · {c.cancelledAt?.slice(0, 10)} · {c.cancelReason}</>
-                      : <>{c.sourceDate ?? ''} · {monthName(c.fromMonth)} → {monthName(c.toMonth)}</>}
-                  </div>
-                </div>
-                <span className={`tabular-nums ${c.cancelled ? 'line-through' : ''}`}>{rupees(c.amount)}</span>
-                {isAdmin && !locked && !c.cancelled && (
-                  <button type="button" aria-label="Cancel carry-forward" title="Cancel" disabled={busy}
-                    onClick={() => setCancelling(c)} className="p-1 text-text3 hover:text-danger">
-                    <Ban size={13} />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
           </>
         )}
 
         <div className="p-6 space-y-3">
           <button type="button" onClick={() => setShowPay(true)}
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
-            <span>Salary this month</span><span className="tabular-nums">{rupees(sheet.pay)}</span>
+            <span>Partner Share</span><span className="tabular-nums">{rupees(shareNow)}</span>
           </button>
 
           {locked ? (
@@ -380,7 +369,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter }: {
   );
 }
 
-/** The partner's pay step by step, and the carry-forwards still open. */
+/** The partner share step by step: milk money, lactation costs, carries, profit, share. */
 function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
   const lact = sheet.herdBills;
   const Step = ({ label, value, strong, sign }: { label: string; value: number; strong?: boolean; sign?: string }) => (
@@ -388,12 +377,10 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
       <span>{label}</span><span className="tabular-nums">{sign ?? ''}{rupees(value)}</span>
     </div>
   );
-  const open = sheet.carries.filter(c => !c.cancelled && (c.toMonth > sheet.month || c.fromMonth === sheet.month));
-  const topUps = sheet.topUps.filter(t => t.amount > t.recovered);
   return (
     <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={e => { e.stopPropagation(); onClose(); }}>
       <div className="bg-white w-full max-w-sm rounded-[24px] overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <Band title={sheet.partner ?? 'Salary'} onClose={onClose} />
+        <Band title={sheet.partner ?? 'Partner Share'} onClose={onClose} />
         <div className="p-6">
         <Step label="Milk money" value={sheet.milk} />
         <Step label="Lactation costs" value={lact} sign="− " />
@@ -401,28 +388,8 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
         {sheet.carriedOut > 0 && <Step label="Carried out" value={sheet.carriedOut} sign="+ " />}
         <div className="border-t-2 border-text" />
         <Step label="Profit" value={sheet.profit} strong />
-        <Step label={`× ${Math.round(sheet.sharePercent)}%`} value={sheet.share} />
-        {sheet.minimum > 0 && <Step label="Minimum" value={sheet.minimum} />}
-        {sheet.topUpAdded > 0 && <Step label="Top-up, carried forward" value={sheet.topUpAdded} sign="+ " />}
-        {sheet.topUpRecovered > 0 && <Step label="Top-up back" value={sheet.topUpRecovered} sign="− " />}
         <div className="border-t-2 border-text" />
-        <Step label="Pay" value={sheet.pay} strong />
-        {(open.length > 0 || topUps.length > 0) && (
-          <div className="mt-3 pt-2 border-t border-border-custom space-y-1">
-            {open.map(c => (
-              <div key={c.id} className="flex items-center justify-between gap-2 text-[12px] font-bold text-text2">
-                <span className="truncate">{c.purpose || '—'} · {monthName(c.fromMonth)} → {monthName(c.toMonth)}</span>
-                <span className="tabular-nums">{rupees(c.amount)}</span>
-              </div>
-            ))}
-            {topUps.map(t => (
-              <div key={t.month} className="flex items-center justify-between gap-2 text-[12px] font-bold text-text2">
-                <span>Minimum pay top-up · {monthName(t.month)}</span>
-                <span className="tabular-nums">{rupees(t.amount - t.recovered)}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        <Step label={`Partner Share · ${Math.round(sheet.sharePercent)}%`} value={Math.max(0, sheet.share)} strong />
         </div>
       </div>
     </div>
@@ -477,7 +444,7 @@ function CancelCarry({ carry, busy, onClose, onConfirm }: {
           {effect && (
             <div className="rounded-lg border border-border-custom divide-y divide-border-custom">
               <div className="grid grid-cols-[1fr_auto] gap-x-3 px-3 py-1.5 text-[10px] font-black text-text3 uppercase tracking-widest">
-                <span /><span>Lactation · Salary</span>
+                <span /><span>Lactation · Partner Share</span>
               </div>
               {effect.map(r => (
                 <div key={r.month} className="grid grid-cols-[1fr_auto] gap-x-3 px-3 py-2 text-[12px] font-bold text-text items-center">

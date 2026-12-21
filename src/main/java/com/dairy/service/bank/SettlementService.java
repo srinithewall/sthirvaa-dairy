@@ -393,8 +393,8 @@ public class SettlementService {
             row.put("month", m);
             row.put("lactationNow", lactation(now));
             row.put("lactationAfter", lactation(after));
-            row.put("payNow", now.get("pay"));
-            row.put("payAfter", after.get("pay"));
+            row.put("payNow", Math.max(0L, ((Number) now.get("share")).longValue()));
+            row.put("payAfter", Math.max(0L, ((Number) after.get("share")).longValue()));
             row.put("locked", now.get("settled") != null);
             out.add(row);
         }

@@ -295,22 +295,6 @@ function LedgerPage() {
   const sides = ps.sheet?.sides ?? {};
   const monthLocked = !!ps.sheet?.settled;
   const sideOf = (h: Transaction) => (h.type === 'EXPENSE' ? sides[String(h.id)] : undefined);
-  // Under Total Expense, for one cattle month: how the cash spent splits (tap a part to list it).
-  const expenseSplit = (() => {
-    if (filterMonth === 'ALL' || segmentFilter === 'POULTRY' || filterCategory !== 'ALL' || ps.sheet?.month !== filterMonth) return null;
-    const carriedIds = new Set(ps.sheet.carries.filter(c => c.inLedger && !c.cancelled && c.toMonth === filterMonth && c.expenseId != null).map(c => c.expenseId));
-    let lactation = 0, carried = 0, heifers = 0, other = 0;
-    for (const h of cardHistory) {
-      if (h.type !== 'EXPENSE') continue;
-      const side = sideOf(h);
-      if (carriedIds.has(h.id)) carried += h.amount;
-      else if (side === 'HERD') lactation += h.amount;
-      else if (side === 'YOUNG') heifers += h.amount;
-      else other += h.amount;
-    }
-    const total = lactation + carried + heifers + other;
-    return total > 0 ? { lactation, carried, heifers, other, total } : null;
-  })();
   // Lactation / Heifers: that side's bills of the month (unaccounted young-stock bills too).
   const listed: Transaction[] = sideFilter === 'ALL' || !ps.sheet ? listedAll
     : history.filter(h => h.type === 'EXPENSE' && inMonthAndCategory(h)
@@ -625,30 +609,6 @@ function LedgerPage() {
           <div className="bg-danger/5 border border-danger/10 px-3 py-2 rounded-radius-custom-lg shadow-sm flex flex-col items-center justify-center gap-0.5 text-center">
              <span className="text-[10px] font-black text-danger uppercase tracking-[0.2em]">Total Expense</span>
              <span className="text-xl font-black text-danger">{rupees(totalExpense)}</span>
-             {expenseSplit && (() => {
-               const parts = [
-                 { key: 'lactation', label: 'Lactation', value: expenseSplit.lactation, cls: 'bg-brand', side: 'HERD' as const },
-                 { key: 'carried', label: 'Carried in', value: expenseSplit.carried, cls: 'bg-brand/40', side: 'HERD' as const },
-                 { key: 'heifers', label: 'Heifers', value: expenseSplit.heifers, cls: 'bg-amber-500', side: 'YOUNG' as const },
-                 { key: 'other', label: 'Other', value: expenseSplit.other, cls: 'bg-text3/40', side: null },
-               ].filter(p => p.value > 0);
-               return (
-                 <div className="w-full mt-1">
-                   <div className="flex h-2 w-full rounded-full overflow-hidden bg-surface2">
-                     {parts.map(p => (
-                       <button key={p.key} type="button" title={`${p.label} ${rupees(p.value)}`} aria-label={`${p.label} ${rupees(p.value)}`}
-                         disabled={!p.side} onClick={() => p.side && (setSideFilter(p.side), setActiveTab('EXPENSE'))}
-                         className={`${p.cls} h-full`} style={{ width: `${(p.value / expenseSplit.total) * 100}%` }} />
-                     ))}
-                   </div>
-                   <div className="flex flex-wrap justify-center gap-x-2 mt-1 text-[10px] font-bold text-text2 tabular-nums">
-                     {parts.map(p => (
-                       <span key={p.key} className="inline-flex items-center gap-1"><span className={`w-1.5 h-1.5 rounded-full ${p.cls}`} />{p.label} {rupees(p.value)}</span>
-                     ))}
-                   </div>
-                 </div>
-               );
-             })()}
           </div>
           <div className="bg-white border border-border-custom px-3 py-2 rounded-radius-custom-lg shadow-sm flex flex-col items-center justify-center gap-0.5 text-center"
             title="Income entered in the app: daily milk sales at the AMCS rate, plus other income">

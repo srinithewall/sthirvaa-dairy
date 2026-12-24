@@ -9,13 +9,13 @@ import java.util.regex.Pattern;
 /**
  * Predicts the milk a daughter of a given AI bull and dam should give on this farm.
  *
- * <p>Standard animal-breeding expectation: a calf inherits half her genes from each parent,
- * and only the heritable part (h² ≈ 0.30 for milk yield) of each parent's superiority is
- * passed on. So, around this farm's own average:
+ * <p>The daughter grows up and is milked on the same farm, with the same feeding, as her mother,
+ * so the dam's own yield is the starting level (the farm average stands in when she has fewer
+ * than {@link #MIN_DAM_DAYS} days of records). The bull then moves it by the heritable part
+ * (h² ≈ 0.30 for milk yield) of his pedigree's superiority:
  * <pre>
- *   daughter = farm average
- *            + ½·h²·(dam's yield − farm average)                    dam's transmitting ability
- *            + farm average · ½·h²·(bull pedigree − breed mean)/breed mean   bull's transmitting ability
+ *   daughter = dam's yield
+ *            + dam's yield · ½·h²·(bull pedigree − breed mean)/breed mean   bull's transmitting ability
  *            + breed effect (only when the bull is from a different breed family than the dam)
  *            + heterosis    (hybrid vigour of that cross, on the mid-parent level)
  * </pre>
@@ -65,27 +65,29 @@ public final class SireYieldPredictor {
     public static Result predict(Inputs in) {
         double farm = in.farmAvgL();
         boolean damOk = in.damAvgL() != null && in.damDays() >= MIN_DAM_DAYS;
-        double damLevel = damOk ? in.damAvgL() : farm;
-        double damEffect = 0.5 * H2 * (damLevel - farm);
+        // The daughter is raised and milked on the same farm as her mother, so the dam's own
+        // yield is the starting level; the herd average is only used when she has too few records.
+        double base = damOk ? in.damAvgL() : farm;
+        double damEffect = base - farm;
 
         Double merit = null;
         double sireEffect = 0;
         if (in.pedigreeKg() != null && in.breedMeanKg() != null && in.breedMeanKg() > 0) {
             merit = (in.pedigreeKg() - in.breedMeanKg()) / in.breedMeanKg();
-            sireEffect = farm * 0.5 * H2 * merit;
+            sireEffect = base * 0.5 * H2 * merit;
         }
 
         double breedEffect = 0;
         if (in.sireFamilyMeanKg() != null && in.damFamilyMeanKg() != null && in.damFamilyMeanKg() > 0) {
             double pct = 0.5 * (in.sireFamilyMeanKg() / in.damFamilyMeanKg() - 1);
             pct = Math.max(-MAX_BREED_EFFECT, Math.min(MAX_BREED_EFFECT, pct));
-            breedEffect = farm * pct;
+            breedEffect = base * pct;
         }
 
         double heterosisPct = heterosisPct(in);
-        double heterosis = (farm + breedEffect) * heterosisPct;
+        double heterosis = (base + breedEffect) * heterosisPct;
 
-        double avg = Math.max(0, farm + damEffect + sireEffect + breedEffect + heterosis);
+        double avg = Math.max(0, base + sireEffect + breedEffect + heterosis);
         double ratio = damOk && in.damPeakL() != null && in.damAvgL() > 0
                 ? in.damPeakL() / in.damAvgL()
                 : (in.farmPeakRatio() != null ? in.farmPeakRatio() : DEFAULT_PEAK_RATIO);

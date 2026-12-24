@@ -190,14 +190,17 @@ export default function SireAnalysisCard({ herdId, refreshKey, preview = '', onP
         <button type="button" onClick={() => setShowInsights(true)} className="text-[10px] font-bold text-brand hover:underline">Insights ({allNotes.length})</button>
         <button type="button" onClick={() => setReportOpen(true)} className="text-[10px] font-bold text-brand hover:underline">View Report</button>
       </>}>
-          <div className="grid grid-cols-2 divide-x divide-slate-100">
-            {[['Average', p.avgDailyL, p.lactation305L, `${L(p.lowL)} – ${L(p.highL)}`, 'text-brand'],
-              ...(b ? [['Best · BCS 3–3.5', b.avgDailyL, b.lactation305L, `${L(b.lowL)} – ${L(b.highL)}`, 'text-amber-600']] : [])]
+          <div className={`grid ${b ? 'grid-cols-3' : 'grid-cols-2'} divide-x divide-slate-100`}>
+            {([['Average', p.avgDailyL, p.lactation305L, `${L(p.lowL)} – ${L(p.highL)}`, 'text-brand'],
+              ...(b ? [['Best · BCS 3–3.5', b.avgDailyL, b.lactation305L, `${L(b.lowL)} – ${L(b.highL)}`, 'text-amber-600']] : []),
+              ['Peak', p.peakDailyL, undefined, b ? `Best ${L(b.peakDailyL)}` : '', 'text-emerald-600']] as [string, number, number | undefined, string, string][])
               .map(([label, perDay, lacts, range, cls]) => (
-              <div key={label as string} className="px-4 py-4 text-center">
+              <div key={label} className="px-4 py-4 text-center">
                 <div className="text-[10px] text-text3 font-semibold">{label}</div>
-                <div className={`text-[26px] font-bold leading-tight mt-1 ${cls}`}>{(perDay as number).toFixed(1)}<span className="text-[12px] font-bold text-text3"> L/day</span></div>
-                <div className="text-[12px] font-bold text-text mt-1">{Math.round(lacts as number).toLocaleString('en-IN')} L <span className="text-text3 font-semibold">lactation</span></div>
+                <div className={`text-[26px] font-bold leading-tight mt-1 ${cls}`}>{perDay.toFixed(1)}<span className="text-[12px] font-bold text-text3"> L/day</span></div>
+                {lacts != null
+                  ? <div className="text-[12px] font-bold text-text mt-1">{Math.round(lacts).toLocaleString('en-IN')} L <span className="text-text3 font-semibold">lactation</span></div>
+                  : <div className="text-[12px] font-bold text-text mt-1">Top day</div>}
                 <div className="text-[10px] font-semibold text-text3 mt-0.5">{range}</div>
               </div>
             ))}

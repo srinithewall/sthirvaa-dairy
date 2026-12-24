@@ -32,7 +32,7 @@ class SireYieldPredictorTest {
     void weakBullAndLowDamPullBelowFarmAverage() {
         var r = SireYieldPredictor.predict(in(6.0, 120, 7000.0, 10000.0));
         assertTrue(r.avgDailyL() < 8.0);
-        assertEquals(-0.3, r.damEffectL(), 0.01); // ½ × 0.3 × (6 − 8)
+        assertEquals(-2.0, r.damEffectL(), 0.01); // dam 6 vs herd 8
     }
 
     @Test
@@ -90,14 +90,14 @@ class SireYieldPredictorTest {
                 14704.0, 10277.0, null, null, 65.0, 100.0));
         var best = SireYieldPredictor.predict(new SireYieldPredictor.Inputs(16.5, 18.9, 18.9 * 10.1 / 7.8,
                 SireYieldPredictor.MIN_DAM_DAYS, 1.3, 14704.0, 10277.0, null, null, 65.0, 100.0));
-        assertEquals(8.9, today.avgDailyL(), 0.05);
-        assertEquals(17.9, best.avgDailyL(), 0.1);
+        assertEquals(8.3, today.avgDailyL(), 0.05); // starts from the dam, 7.8 L
+        assertEquals(20.1, best.avgDailyL(), 0.1);
         assertTrue(best.sireEffectL() > today.sireEffectL(), "good genetics show more on a better-fed farm");
         var notes = SireYieldPredictor.insights(new SireYieldPredictor.Inputs(8.5, 7.8, 10.1, 186, 1.3,
                 14704.0, 10277.0, null, null, 65.0, 100.0), today,
                 new SireYieldPredictor.Inputs(16.5, 18.9, null, 30, 1.3, 14704.0, 10277.0, null, null, 65.0, 100.0),
                 best, "Kevin", "Premium", "Yashoda", 15843.0, "DE 14 058 46011");
-        assertTrue(notes.contains("Feeding the herd to BCS 3–3.5 adds 9.0 L/day to the daughter"), notes.toString());
+        assertTrue(notes.contains("Feeding the herd to BCS 3–3.5 adds 11.8 L/day to the daughter"), notes.toString());
         assertTrue(notes.stream().anyMatch(n -> n.contains("elite-farm record (Germany)")));
         assertTrue(notes.stream().noneMatch(n -> n.contains("43%") || n.contains("15,843")), "insights must not repeat card figures");
     }
@@ -110,8 +110,8 @@ class SireYieldPredictorTest {
                 - SireYieldPredictor.predict(SireYieldPredictor.withPedigree(today, 6120.0)).avgDailyL();
         double gapBest = SireYieldPredictor.predict(best).avgDailyL()
                 - SireYieldPredictor.predict(SireYieldPredictor.withPedigree(best, 6120.0)).avgDailyL();
-        assertEquals(1.2, gapToday, 0.11);
-        assertEquals(2.0, gapBest, 0.11);
+        assertEquals(1.0, gapToday, 0.11);
+        assertEquals(2.3, gapBest, 0.11);
         assertTrue(gapBest > gapToday);
     }
 

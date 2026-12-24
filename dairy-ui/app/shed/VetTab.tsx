@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bug, ShieldCheck, Droplets, Thermometer, Syringe, Pill, Leaf, Baby, Bandage, MilkOff, Info, ShoppingCart, ExternalLink, Stethoscope, Pencil, Trash2, Plus, X, Loader2, Package } from 'lucide-react';
+import { Bug, ShieldCheck, Droplets, Thermometer, Syringe, Pill, Leaf, Baby, Bandage, MilkOff, Info, ShoppingCart, ExternalLink, Stethoscope, Pencil, Trash2, Plus, X, Loader2, Package, Camera, ImageOff } from 'lucide-react';
 import api from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
 
@@ -11,6 +11,8 @@ interface Medicine {
   dose: string; when: string; pack: string; packCost: number; doseCost: number;
   /** Days milk is thrown away after the last dose. -1 = not for milking cows. */
   milkDays: number; vetOnly?: boolean; about: string; sortOrder?: number; buyUrl?: string | null;
+  /** Photo of the pack. */
+  imageUrl?: string | null;
 }
 
 const CATS: { key: string; icon: React.ElementType; color: string }[] = [
@@ -39,6 +41,13 @@ function CatIcon({ cat, size = 18, box = 'w-9 h-9' }: { cat: string; size?: numb
   const c = catOf(cat);
   const Icon = c.icon;
   return <div title={cat} className={`${box} rounded-lg grid place-items-center shrink-0 ${c.color}`}><Icon size={size} /></div>;
+}
+
+/** The medicine's photo, or its group icon when there is none. */
+function Thumb({ m, box = 'w-9 h-9', size = 18 }: { m: Medicine; box?: string; size?: number }) {
+  const [bad, setBad] = useState(false);
+  if (!m.imageUrl || bad) return <CatIcon cat={m.cat} size={size} box={box} />;
+  return <img src={m.imageUrl} alt={m.name} onError={() => setBad(true)} className={`${box} rounded-lg object-cover shrink-0 border border-border-custom bg-white`} />;
 }
 
 function Tags({ m }: { m: Medicine }) {
@@ -74,7 +83,7 @@ function MedicineCard({ m, canEdit, onEdit, onDelete, onInfo }: RowProps) {
   return (
     <div onClick={() => onInfo(m)} className="cursor-pointer bg-white rounded-radius-custom-lg border border-border-custom card-shadow p-3 flex flex-col gap-2 min-w-0">
       <div className="flex items-start gap-2.5">
-        <CatIcon cat={m.cat} />
+        <Thumb m={m} box="w-12 h-12" />
         <div className="flex-1 min-w-0">
           <div className="font-black text-[14px] leading-tight">{m.name}</div>
           <div className="text-[11px] text-text3 truncate">{m.example}</div>
@@ -104,7 +113,7 @@ function MedicineRow({ m, canEdit, onEdit, onDelete, onInfo }: RowProps) {
   return (
     <>
       <tr onClick={() => onInfo(m)} className="cursor-pointer border-t border-border-custom hover:bg-surface2/60 align-middle">
-        <td className="pl-3 py-2 w-11"><CatIcon cat={m.cat} size={15} box="w-8 h-8" /></td>
+        <td className="pl-3 py-2 w-14"><Thumb m={m} size={15} box="w-10 h-10" /></td>
         <td className="py-2 pr-3">
           <div className="flex items-center gap-1.5"><span className="font-black text-[13px] leading-tight">{m.name}</span><InfoButton m={m} onInfo={onInfo} /></div>
           <div className="text-[11px] text-text3">{m.example}</div>
@@ -130,8 +139,8 @@ function MedicineRow({ m, canEdit, onEdit, onDelete, onInfo }: RowProps) {
 function InfoModal({ m, onClose }: { m: Medicine; onClose: () => void }) {
   const c = catOf(m.cat);
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-3" onClick={onClose}>
-      <div className="bg-white rounded-xl w-full max-w-md overflow-hidden" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[2100] bg-black/40 flex items-end sm:items-center justify-center sm:p-3" onClick={onClose}>
+      <div className="bg-white rounded-t-2xl sm:rounded-xl w-full sm:max-w-md max-h-[90dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className={`flex items-center gap-3 p-4 ${c.color}`}>
           <CatIcon cat={m.cat} size={22} box="w-11 h-11 bg-white/70" />
           <div className="flex-1 min-w-0">
@@ -140,6 +149,11 @@ function InfoModal({ m, onClose }: { m: Medicine; onClose: () => void }) {
           </div>
           <button onClick={onClose} className="p-1 opacity-70 hover:opacity-100"><X size={18} /></button>
         </div>
+        {m.imageUrl && (
+          <a href={m.imageUrl} target="_blank" rel="noopener noreferrer" title="Open full photo" className="block bg-surface2">
+            <img src={m.imageUrl} alt={m.name} className="w-full max-h-72 object-contain" />
+          </a>
+        )}
         <div className="p-4 space-y-3">
           <div className="flex gap-2.5">
             <Info size={18} className="text-sky-700 shrink-0 mt-0.5" />
@@ -174,6 +188,21 @@ function EditModal({ med, onClose, onSaved }: { med: Medicine; onClose: () => vo
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof Medicine>(k: K, v: Medicine[K]) => setF(p => ({ ...p, [k]: v }));
   const hold = f.milkDays < 0 ? 'dry' : f.milkDays > 0 ? 'days' : 'none';
+  const [uploading, setUploading] = useState(false);
+
+  const pickPhoto = async (file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { showToast('Pick a photo', 'error'); return; }
+    setUploading(true);
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await api.post('/files/upload?type=medicines', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      set('imageUrl', res.data.url);
+    } catch {
+      showToast('Photo upload failed', 'error');
+    } finally { setUploading(false); }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -190,13 +219,14 @@ function EditModal({ med, onClose, onSaved }: { med: Medicine; onClose: () => vo
   const input = 'w-full border border-border-custom rounded-md px-2 py-1.5 text-[13px]';
   const label = 'text-[11px] font-bold text-text3 uppercase';
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-3" onClick={onClose}>
-      <div className="bg-white rounded-xl w-full max-w-2xl max-h-[92vh] overflow-y-auto p-4 space-y-3" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-2">
+    <div className="fixed inset-0 z-[2100] bg-black/40 flex items-end sm:items-center justify-center sm:p-3" onClick={onClose}>
+      <div className="bg-white rounded-t-2xl sm:rounded-xl w-full sm:max-w-2xl max-h-[90dvh] flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2 px-4 pt-4 pb-2 shrink-0 border-b border-border-custom">
           <CatIcon cat={f.cat} />
           <div className="font-black text-[16px] flex-1">{f.id ? 'Edit medicine' : 'New medicine'}</div>
           <button onClick={onClose} className="p-1 text-text3"><X size={18} /></button>
         </div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
 
         <div className="flex flex-wrap gap-1.5">
           {CATS.map(c => {
@@ -246,12 +276,28 @@ function EditModal({ med, onClose, onSaved }: { med: Medicine; onClose: () => vo
         <label className="block space-y-1"><div className={`${label} flex items-center gap-1`}><ShoppingCart size={12} /> Buy link</div>
           <input className={input} placeholder="https://…" value={f.buyUrl || ''} onChange={e => set('buyUrl', e.target.value)} /></label>
 
-        <label className="block space-y-1"><div className={label}>Description</div>
-          <textarea rows={3} className={input} value={f.about || ''} onChange={e => set('about', e.target.value)} /></label>
+        <div className="flex gap-3 items-start min-w-0">
+          <div className="shrink-0 space-y-1">
+            <div className={label}>Photo</div>
+            <label title="Take or pick a photo" className="relative w-28 h-28 rounded-lg border-2 border-dashed border-border-custom grid place-items-center cursor-pointer overflow-hidden bg-surface2 hover:border-brand">
+              {f.imageUrl
+                ? <img src={f.imageUrl} alt="" className="w-full h-full object-cover" />
+                : <Camera size={26} className="text-text3" />}
+              {uploading && <div className="absolute inset-0 bg-white/70 grid place-items-center"><Loader2 size={20} className="animate-spin text-brand" /></div>}
+              <input type="file" accept="image/*" className="hidden" onChange={e => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {f.imageUrl && (
+              <button onClick={() => set('imageUrl', '')} className="flex items-center gap-1 text-[11px] font-bold text-text3 hover:text-danger"><ImageOff size={12} /> Remove</button>
+            )}
+          </div>
+          <label className="flex-1 min-w-0 block space-y-1"><div className={label}>Description</div>
+            <textarea rows={5} className={input} value={f.about || ''} onChange={e => set('about', e.target.value)} /></label>
+        </div>
 
-        <div className="flex justify-end gap-2">
+        </div>
+        <div className="flex justify-end gap-2 px-4 py-3 shrink-0 border-t border-border-custom">
           <button onClick={onClose} className="px-3 py-1.5 rounded-md border border-border-custom text-[13px] font-bold text-text2">Cancel</button>
-          <button onClick={save} disabled={saving || !f.name.trim()} className="flex items-center gap-1 px-4 py-1.5 rounded-md bg-brand text-white text-[13px] font-black disabled:opacity-40">
+          <button onClick={save} disabled={saving || uploading || !f.name.trim()} className="flex items-center gap-1 px-4 py-1.5 rounded-md bg-brand text-white text-[13px] font-black disabled:opacity-40">
             {saving && <Loader2 size={14} className="animate-spin" />} Save
           </button>
         </div>

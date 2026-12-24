@@ -60,6 +60,10 @@ public class VetMedicine {
     @Column(name = "buy_url", length = 500)
     private String buyUrl;
 
+    /** Photo of the pack, shown beside the description. */
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
     @Column(name = "sort_order")
     private Integer sortOrder;
 

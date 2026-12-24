@@ -23,7 +23,7 @@ import { bullIdOf as bullIdFromDetails, notesOf, withBullId, semenOf, SEMEN_TYPE
 import Link from 'next/link';
 import { HEAT_STATUS, HeatPanel, heatSortKey } from '@/components/HeatCycle';
 import type { WorkspaceTab } from '@/components/AnimalWorkspace';
-import { HEAT_EVENT, HEAT_WINDOW_DAYS, addDays, heatAgeFrom, inBreedingCycle, summariseHeat } from '@/lib/heat';
+import { HEAT_EVENT, HEAT_WINDOW_DAYS, addDays, heatAgeFrom, inBreedingCycle, isoToday, summariseHeat } from '@/lib/heat';
 import { calendarAgeOk } from '@/lib/breedingCalendar';
 
 /** Small amber tag for an animal still in quarantine after arrival; links to its onboarding checklist. */
@@ -1321,7 +1321,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
 
   const saveBullId = async (e: HerdEvent) => {
     const value = bullDraft?.value.trim() ?? '';
-    if (!value) { setBullDraft(null); return; }
+    if (!value || value === bullIdOf(e)) { setBullDraft(null); return; }
     try {
       // Same storage as the AI form: "Bull ID: X." in front of the notes; date and title stay as recorded.
       await api.put(`/herds/events/${e.id}`, { details: withBullId(value, notesOf(e.details), semenTypeOf(e)) });
@@ -1330,6 +1330,25 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
       showToast('Bull ID saved');
     } catch {
       showToast('Could not save the bull ID', 'error');
+    }
+  };
+
+  // PD result recorded from the AI Cows list: which cow's picker is open, and the PD date.
+  const [pdPick, setPdPick] = useState<number | null>(null);
+  const [pdDate, setPdDate] = useState(isoToday());
+  const savePd = async (herdId: number, pregnant: boolean) => {
+    try {
+      await api.post(`/herds/${herdId}/events`, {
+        eventDate: pdDate,
+        eventType: pregnant ? 'PREGNANCY_CONFIRMED' : 'PREGNANCY_NEGATIVE',
+        title: pregnant ? 'PD Positive' : 'PD Negative',
+        details: '',
+      });
+      setPdPick(null);
+      showToast(pregnant ? 'PD positive saved: moved to Upcoming Deliveries' : 'PD negative saved: back on heat watch');
+      onEventsChanged();
+    } catch {
+      showToast('Could not save the PD result', 'error');
     }
   };
 
@@ -1369,7 +1388,6 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
   /** Bull ID, or (when the AI was recorded without one) a small "+ Add" that edits it in place. */
   const bullCell = (e: HerdEvent) => {
     const id = bullIdOf(e);
-    if (id) return id;
     if (bullDraft?.eventId === e.id) {
       return (
         // Shrinks to fit the narrow phone cards; Enter or ✓ saves, Esc cancels.
@@ -1383,6 +1401,10 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
         </span>
       );
     }
+    if (id) return (
+      <button onClick={ev => { ev.stopPropagation(); setBullDraft({ eventId: e.id, value: id }); }} title="Tap to change the Bull ID"
+        className="font-mono font-bold text-text hover:text-brand border-b border-dashed border-transparent hover:border-brand">{id}</button>
+    );
     return (
       <button onClick={ev => { ev.stopPropagation(); setBullDraft({ eventId: e.id, value: '' }); }}
         className="text-brand font-bold font-sans hover:underline">+ Add</button>
@@ -1459,6 +1481,23 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
       <Flame size={12} /> Heat seen
     </button>
   );
+  /** PD result: tap PD, check the date, then Pregnant or Not pregnant. */
+  const pdBtn = (r: (typeof rows)[number]) => pdPick === r.h.id ? (
+    <span className="inline-flex items-center gap-1" onClick={ev => ev.stopPropagation()}>
+      <input type="date" value={pdDate} max={isoToday()} min={r.latestAi!.eventDate.slice(0, 10)} onChange={ev => setPdDate(ev.target.value)}
+        aria-label="PD date" className="px-1.5 py-1 border border-slate-200 rounded-md text-[11px] font-semibold" />
+      <button onClick={() => savePd(r.h.id, true)} title="Pregnant"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-pink-600 text-white text-[11px] font-bold whitespace-nowrap"><Heart size={12} /> Pregnant</button>
+      <button onClick={() => savePd(r.h.id, false)} title="Not pregnant"
+        className="px-2 py-1 rounded-lg bg-slate-600 text-white text-[11px] font-bold whitespace-nowrap">Not pregnant</button>
+      <button onClick={() => setPdPick(null)} aria-label="Cancel" className="px-1 text-text3"><X size={13} /></button>
+    </span>
+  ) : (
+    <button onClick={ev => { ev.stopPropagation(); setPdDate(isoToday()); setPdPick(r.h.id); }} title="Record the PD result"
+      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-pink-200 text-pink-700 hover:bg-pink-50 text-[11px] font-bold whitespace-nowrap">
+      <Heart size={12} /> PD
+    </button>
+  );
   const heatPill = (s: (typeof heatCows)[number]['s']) => (
     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${HEAT_STATUS[s.status].pill}`}>{HEAT_STATUS[s.status].label}</span>
   );
@@ -1529,7 +1568,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
         </div>
 
         {/* Phone: fills the screen and scrolls. Desktop: grows with the list, scrolls past 5 rows (57px rows + 36px header) */}
-        <div className="flex-1 md:flex-none min-h-0 overflow-y-auto overscroll-contain md:max-h-[322px] pb-[env(safe-area-inset-bottom)]">
+        <div className="flex-1 md:flex-none min-h-0 overflow-y-auto overscroll-contain md:max-h-[400px] pb-[env(safe-area-inset-bottom)]">
           {tab === 'heat' ? (heatCows.length === 0 ? empty('No open cows.') : (
             <>
               <table className="hidden md:table w-full text-left">
@@ -1636,7 +1675,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
                       </td>
                       <td className="py-2.5 px-4 text-sm font-bold text-text whitespace-nowrap">{fmt(r.pdDue!)}</td>
                       <td className="py-2.5 px-4 text-right">{dueBadge(daysBetween(today, r.pdDue!), 'PD')}</td>
-                      <td className="py-2.5 px-4 text-right"><div className="flex items-center justify-end gap-2">{aiBtn(r)}{heatSeenBtn(r)}</div></td>
+                      <td className="py-2.5 px-4 text-right"><div className="flex items-center justify-end gap-2">{pdPick === r.h.id ? pdBtn(r) : <>{aiBtn(r)}{heatSeenBtn(r)}{pdBtn(r)}</>}</div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1663,7 +1702,7 @@ function BreedingModal({ onClose, events, herds, onAnimalClick, onEventsChanged 
                       <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-text3">Semen {semenCell(r.latestAi!)}</div>
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-[11px] text-text3">Return heat {fmt(returnHeat(r).ret)} {returnHeat(r).badge}</span>
-                        <div className="flex items-center gap-2">{aiBtn(r)}{heatSeenBtn(r)}</div>
+                        <div className="flex items-center gap-2 flex-wrap justify-end">{pdPick === r.h.id ? pdBtn(r) : <>{aiBtn(r)}{heatSeenBtn(r)}{pdBtn(r)}</>}</div>
                       </div>
                     </>)}
                   </div>

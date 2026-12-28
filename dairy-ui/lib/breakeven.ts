@@ -12,7 +12,13 @@ export interface CashMonth {
 /** A calf or heifer on the farm now and what she has cost to raise so far. */
 export interface YoungAnimal { herdId: number; name: string; stage: string; cost: number }
 export interface HerdCow { herdId: number; name: string; stage: 'COW' | 'HEIFER' | 'CALF' | 'GONE'; milking: boolean; litresPerDay: number }
-export interface Milestone { name: string; kind: 'PROFIT' | 'LITRES'; target: number; note?: string | null; legal?: string | null }
+export interface Milestone {
+  name: string; kind: 'PROFIT' | 'LITRES'; target: number; note?: string | null; legal?: string | null;
+  /** YYYY-MM-DD the farm aims to reach it by. */
+  targetDate?: string | null;
+  /** Ticked by the owner. */
+  achieved?: boolean;
+}
 export interface BreakevenReport {
   today: string;
   months: CashMonth[];
@@ -133,4 +139,13 @@ export function monthsAhead(today: string, months: number): string {
   d.setDate(1);
   d.setMonth(d.getMonth() + Math.ceil(months));
   return d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+}
+
+/** Direct-sale price used when no customer pays more than the society yet. */
+export const DIRECT_PRICE = 65;
+
+/** Months from today to a YYYY-MM-DD date (0 when past). */
+export function monthsUntil(today: string, date: string): number {
+  const a = new Date(`${today}T00:00:00`), b = new Date(`${date}T00:00:00`);
+  return Math.max(0, (b.getTime() - a.getTime()) / (30.44 * 86400000));
 }

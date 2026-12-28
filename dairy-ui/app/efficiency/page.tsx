@@ -10,12 +10,14 @@ import { Card, Kpi, KpiRow } from '@/components/efficiency/ui';
 import ReproductionTab from '@/components/efficiency/ReproductionTab';
 import MilkTargetTab from '@/components/efficiency/MilkTargetTab';
 import LactationTab from '@/components/efficiency/LactationTab';
-import CostTab from '@/components/efficiency/CostTab';
+import CostTab, { AnalyzerTab, MilestonesTab } from '@/components/efficiency/CostTab';
 import EmpReport from '@/components/EmpReport';
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'cost', label: 'Cost' },
+  { key: 'analyzer', label: 'Analyzer' },
+  { key: 'milestones', label: 'Milestones' },
   { key: 'reproduction', label: 'Reproduction' },
   { key: 'milk', label: 'Milk target' },
   { key: 'lactation', label: 'Lactation' },
@@ -135,6 +137,8 @@ function EfficiencyPage() {
         {/* The milk forecast and the Cost tab load their own data. */}
         {tab === 'emp' ? <EmpReport />
           : tab === 'cost' ? <CostTab />
+          : tab === 'analyzer' ? <AnalyzerTab />
+          : tab === 'milestones' ? <MilestonesTab />
           : error ? <div className="py-16 text-center text-danger text-[13px]">{error}</div>
           : !report ? <div className="py-16 text-center text-text3 text-[13px]">Loading…</div>
           : tab === 'reproduction' ? <ReproductionTab report={report} />

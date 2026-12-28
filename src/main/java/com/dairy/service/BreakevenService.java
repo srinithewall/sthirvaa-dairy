@@ -306,7 +306,12 @@ public class BreakevenService {
         List<FarmMilestone> saved = milestoneRepository.findAllByOrderBySortOrderAscIdAsc();
         if (!saved.isEmpty()) {
             List<Map<String, Object>> out = new ArrayList<>();
-            for (FarmMilestone m : saved) out.add(milestone(m.getName(), m.getKind(), m.getTarget(), m.getNote(), m.getLegal()));
+            for (FarmMilestone m : saved) {
+                Map<String, Object> o = milestone(m.getName(), m.getKind(), m.getTarget(), m.getNote(), m.getLegal());
+                o.put("targetDate", m.getTargetDate() == null ? null : m.getTargetDate().toString());
+                o.put("achieved", Boolean.TRUE.equals(m.getAchieved()));
+                out.add(o);
+            }
             return out;
         }
         @SuppressWarnings("unchecked")
@@ -322,7 +327,7 @@ public class BreakevenService {
         return List.of(
                 milestone("Breakeven", "PROFIT", 0.0, "Milk pays all monthly costs", null),
                 milestone("Hire a helper", "PROFIT", 15000.0, "Helper ₹15,000 a month",
-                        "FSSAI registration before selling milk direct"),
+                        "Selling direct: milk lab certificate + FSSAI registration"),
                 milestone("₹20,000 profit", "PROFIT", 35000.0, "After the helper's pay", null),
                 milestone("100 L a day", "LITRES", 100.0, "Buy cows that have just calved", null),
                 milestone("Investment back in 5 years", "PROFIT", 15000.0 + payback, "After the helper's pay", null),
@@ -337,6 +342,8 @@ public class BreakevenService {
         m.put("target", target);
         m.put("note", note);
         m.put("legal", legal);
+        m.put("targetDate", null);
+        m.put("achieved", false);
         return m;
     }
 
@@ -353,8 +360,16 @@ public class BreakevenService {
             m.setTarget(in.get("target") instanceof Number n ? n.doubleValue() : 0.0);
             m.setNote(text(in.get("note")));
             m.setLegal(text(in.get("legal")));
+            m.setTargetDate(date(in.get("targetDate")));
+            m.setAchieved(Boolean.TRUE.equals(in.get("achieved")));
             milestoneRepository.save(m);
         }
+    }
+
+    private static java.time.LocalDate date(Object o) {
+        if (o == null || o.toString().isBlank()) return null;
+        try { return java.time.LocalDate.parse(o.toString().trim().substring(0, Math.min(10, o.toString().trim().length()))); }
+        catch (Exception e) { return null; }
     }
 
     private static String text(Object o) {

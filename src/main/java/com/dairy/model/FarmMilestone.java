@@ -30,6 +30,12 @@ public class FarmMilestone {
     @Column(length = 1000)
     private String legal;
 
+    /** The date the farm aims to reach it by (optional). */
+    private java.time.LocalDate targetDate;
+
+    /** Ticked by the owner once reached. */
+    private Boolean achieved;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Integer getSortOrder() { return sortOrder; }
@@ -44,4 +50,8 @@ public class FarmMilestone {
     public void setNote(String note) { this.note = note; }
     public String getLegal() { return legal; }
     public void setLegal(String legal) { this.legal = legal; }
+    public java.time.LocalDate getTargetDate() { return targetDate; }
+    public void setTargetDate(java.time.LocalDate targetDate) { this.targetDate = targetDate; }
+    public Boolean getAchieved() { return achieved; }
+    public void setAchieved(Boolean achieved) { this.achieved = achieved; }
 }

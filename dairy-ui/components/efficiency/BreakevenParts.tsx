@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { rupees } from '@/lib/efficiency';
 import { Card } from '@/components/efficiency/ui';
 import { RationAnimal, RationGroup, RationPlan, StoreItemLite } from '@/lib/ration';
 import {
-  BreakevenReport, Milestone, NormalMonth, Ways, feedPerDay, monthsAhead, normalMonth, planFor, waysToEarn,
+  BreakevenReport, CashMonth, DIRECT_PRICE, MILKING_SHARE, Milestone, NormalMonth, Ways, feedPerDay, monthsAhead, monthsUntil,
+  normalMonth, planFor, waysToEarn,
 } from '@/lib/breakeven';
 
 const L = (n: number) => `${Math.round(n)} L`;
@@ -150,7 +151,9 @@ export function Afford({ n, report }: { n: NormalMonth; report: BreakevenReport 
 
 /* ------------------------------------------------------------------ milestones */
 
-export function Milestones({ report, n, onBack, onSaved }: { report: BreakevenReport; n: NormalMonth; onBack: () => void; onSaved: () => void }) {
+export function Milestones({ report, n, onSaved }: { report: BreakevenReport; n: NormalMonth; onSaved: () => void }) {
+  // The first milestone not yet ticked starts open; the rest are folded.
+  const firstOpen = Math.max(0, report.milestones.findIndex(m => !m.achieved));
   const [editing, setEditing] = useState<Milestone[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
@@ -170,12 +173,20 @@ export function Milestones({ report, n, onBack, onSaved }: { report: BreakevenRe
     }
   };
 
+  /** Tick or target date changed on a card: save the whole list with that one change. */
+  const quickSave = async (i: number, patch: Partial<Milestone>) => {
+    setErr('');
+    try {
+      await api.put('/reports/breakeven/milestones', report.milestones.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+      onSaved();
+    } catch {
+      setErr("Couldn't save.");
+    }
+  };
+
   return (
-    <div className="space-y-3 max-w-xl">
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-[14px] font-black text-text">
-          <ArrowLeft size={18} /> Milestones
-        </button>
+    <div className="space-y-3">
+      <div className="flex items-center justify-end gap-2 max-w-3xl">
         {editing ? (
           <div className="flex gap-2">
             <button type="button" onClick={() => setEditing(null)} className="px-3 py-1.5 rounded-lg border border-border-custom text-[12px] font-bold text-text2">Cancel</button>
@@ -189,45 +200,156 @@ export function Milestones({ report, n, onBack, onSaved }: { report: BreakevenRe
       {err && <div className="text-[12px] text-danger">{err}</div>}
 
       {editing ? <MilestoneEditor list={editing} onChange={setEditing} /> : (
-        <ol className="space-y-2">
-          {report.milestones.map((ms, i) => {
-            const p = planFor(ms, n, report);
-            return (
-              <li key={i}>
-                <Card className="px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <div className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[13px] font-black ${p.reached ? 'bg-brand text-white' : 'border-2 border-border-custom text-text2'}`}>
-                      {p.reached ? <Check size={15} /> : i + 1}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[15px] font-black text-text">{ms.name}</div>
-                      <div className="text-[12px] font-bold text-text3">
-                        {ms.kind === 'PROFIT' ? (ms.target > 0 ? `${rupees(ms.target)} left a month` : '₹0 left a month') : `${L(ms.target)} a day`}
-                      </div>
-                    </div>
-                    <div className="text-right text-[13px] font-black text-text whitespace-nowrap">
-                      {p.reached ? <span className="text-brand">Done</span>
-                        : p.months == null ? '—' : p.months > 36 ? '3+ years' : monthsAhead(report.today, p.months)}
-                    </div>
-                  </div>
-                  {!p.reached && (
-                    <div className="mt-2 pl-10">
-                      <WaysList w={p.ways} />
-                    </div>
-                  )}
-                  {(ms.note || ms.legal) && (
-                    <div className="mt-2 pl-10 space-y-1 text-[12px] font-bold">
-                      {ms.note && <div className="text-text2">{ms.note}</div>}
-                      {ms.legal && <div className="text-text">📄 {ms.legal}</div>}
-                    </div>
-                  )}
-                </Card>
-              </li>
-            );
-          })}
+        <ol className="space-y-2 max-w-3xl">
+          {report.milestones.map((ms, i) => (
+            <li key={i}>
+              <MilestoneCard ms={ms} i={i} n={n} report={report} startOpen={i === firstOpen} onChange={patch => quickSave(i, patch)} />
+            </li>
+          ))}
         </ol>
       )}
     </div>
+  );
+}
+
+/* One milestone: the facts against it, est. date / target date, the achieved tick, and the ways to get there. */
+function MilestoneCard({ ms, i, n, report, startOpen, onChange }: {
+  ms: Milestone; i: number; n: NormalMonth; report: BreakevenReport; startOpen: boolean; onChange: (patch: Partial<Milestone>) => void;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  const p = planFor(ms, n, report);
+  const isBreakeven = ms.kind === 'PROFIT' && ms.target <= 0;
+  const now = n.litresPerDay;
+  const gap = Math.max(0, p.needPerDay - now);
+  const directPrice = report.now.directPrice ?? DIRECT_PRICE;
+  const extra = ms.kind === 'PROFIT' ? Math.max(0, ms.target - n.profit) : gap * n.price * 30;
+  const direct = directPrice > n.price && extra > 0 ? extra / (directPrice - n.price) / 30 : null;
+  const est = p.reached ? null : p.months == null ? null : p.months > 36 ? '3+ years' : monthsAhead(report.today, p.months);
+  const left = ms.targetDate ? monthsUntil(report.today, ms.targetDate) : null;
+  const pace = ms.targetDate && gap > 0 && left != null && left > 0 ? gap / left : null;
+
+  return (
+    <Card className="px-4 py-3 space-y-3">
+      <div className="flex items-center gap-3 cursor-pointer" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+        <div className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-[14px] font-black ${ms.achieved ? 'bg-brand text-white' : 'border-2 border-border-custom text-text2'}`}>
+          {ms.achieved ? <Check size={16} /> : i + 1}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-[16px] font-black text-text">{ms.name}</div>
+          <div className="text-[12px] font-bold text-text3">
+            {ms.kind === 'PROFIT' ? (ms.target > 0 ? `${rupees(ms.target)} left a month` : 'Milk pays the month') : `${L(ms.target)} a day`}
+          </div>
+        </div>
+        {!open && (
+          <span className="hidden sm:block text-[13px] font-black text-text2 whitespace-nowrap">
+            {ms.achieved ? 'Done' : ms.targetDate ? monthsAhead(ms.targetDate, 0) : p.reached ? 'Now' : est ?? ''}
+          </span>
+        )}
+        <label className="flex items-center gap-1.5 cursor-pointer select-none" onClick={e => e.stopPropagation()}>
+          <input type="checkbox" checked={!!ms.achieved} onChange={e => onChange({ achieved: e.target.checked })} className="w-5 h-5 accent-[var(--brand)]" />
+          <span className="text-[12px] font-black text-text2">Achieved</span>
+        </label>
+        {open ? <ChevronUp size={18} className="text-text3 shrink-0" /> : <ChevronDown size={18} className="text-text3 shrink-0" />}
+      </div>
+
+      {open && (<div className="space-y-3">
+
+      {isBreakeven && <MonthTable report={report} />}
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <Fact label="Milk a day" value={L(now)} />
+        <Fact label="Needed" value={L(p.needPerDay)} tone={p.reached ? 'good' : 'bad'} />
+        <Fact label="Est. date" value={p.reached ? 'Now' : est ?? '—'} />
+        <div className="rounded-lg bg-surface2 px-2.5 py-1.5">
+          <div className="text-[10px] font-black text-text3 uppercase">Target date</div>
+          <input type="month" value={ms.targetDate ? ms.targetDate.slice(0, 7) : ''}
+            onChange={e => onChange({ targetDate: e.target.value ? `${e.target.value}-01` : null })}
+            className="w-full bg-transparent text-[14px] font-black text-text" aria-label="Target date" />
+        </div>
+      </div>
+
+      {!p.reached && !ms.achieved && (
+        <div className="space-y-1.5">
+          <Criterion n={1} text={`Milk ${L(now)} → ${L(p.needPerDay)} a day`} sub={`+${L(gap)}${pace != null ? ` · +${pace.toFixed(1)} L every month to hit the target date` : ''}`} />
+          {direct != null && (
+            <Criterion n={2} text={`Sell ${L(direct)} a day direct at ₹${Math.round(directPrice)}`} sub="📄 Milk lab certificate + FSSAI registration" />
+          )}
+          {p.ways.cows != null && n.cow && (
+            <Criterion n={3} text={`+${p.ways.cows} cow${p.ways.cows > 1 ? 's' : ''} giving ${L(n.cow.litres / MILKING_SHARE)} a day`}
+              sub={p.ways.capital != null ? lakh(p.ways.capital) : undefined} />
+          )}
+        </div>
+      )}
+
+      {(ms.note || ms.legal) && (
+        <div className="space-y-1 text-[12px] font-bold">
+          {ms.note && <div className="text-text2">{ms.note}</div>}
+          {ms.legal && <div className="text-text">📄 {ms.legal}</div>}
+        </div>
+      )}
+      </div>)}
+    </Card>
+  );
+}
+
+function Fact({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
+  return (
+    <div className="rounded-lg bg-surface2 px-2.5 py-1.5">
+      <div className="text-[10px] font-black text-text3 uppercase">{label}</div>
+      <div className={`text-[14px] font-black tabular-nums ${tone === 'good' ? 'text-brand' : tone === 'bad' ? 'text-danger' : 'text-text'}`}>{value}</div>
+    </div>
+  );
+}
+
+function Criterion({ n, text, sub }: { n: number; text: string; sub?: string }) {
+  return (
+    <div className="flex gap-2.5 items-start">
+      <span className="w-5 h-5 shrink-0 rounded-full border border-border-custom flex items-center justify-center text-[11px] font-black text-text2">{n}</span>
+      <div>
+        <div className="text-[13px] font-black text-text">{text}</div>
+        {sub && <div className="text-[12px] font-bold text-text3">{sub}</div>}
+      </div>
+    </div>
+  );
+}
+
+/* Each month: running cost, milk a day, milk money, and whether milk paid the month. Average of full months at the bottom. */
+function MonthTable({ report }: { report: BreakevenReport }) {
+  const rows = report.months.slice(-6);
+  const full = rows.filter(m => !m.partial);
+  const avg = (f: (m: CashMonth) => number) => (full.length ? full.reduce((t, m) => t + f(m), 0) / full.length : 0);
+  const a = { running: avg(m => m.running), litres: avg(m => m.litresPerDay), revenue: avg(m => m.revenue) };
+  const name = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short' });
+  const cell = 'py-1.5 text-right tabular-nums';
+  return (
+    <table className="w-full text-[13px] font-bold text-text">
+      <thead>
+        <tr className="text-[10px] font-black text-text3 uppercase">
+          <th className="text-left font-black">Month</th><th className="text-right font-black">Cost</th>
+          <th className="text-right font-black">Milk/day</th><th className="text-right font-black">Milk ₹</th><th className="text-right font-black">Pays?</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border-custom">
+        {rows.map(m => (
+          <tr key={m.month} className={m.partial ? 'text-text3' : ''}>
+            <td className="py-1.5">{name(m.month)}{m.partial ? ' *' : ''}</td>
+            <td className={cell}>{rupees(m.running)}</td>
+            <td className={cell}>{L(m.litresPerDay)}</td>
+            <td className={cell}>{rupees(m.revenue)}</td>
+            <td className="py-1.5 text-right">{m.revenue >= m.running ? <Check size={15} className="inline text-brand" /> : <span className="text-danger font-black">✕</span>}</td>
+          </tr>
+        ))}
+        {full.length > 0 && (
+          <tr className="font-black border-t-2 border-text">
+            <td className="py-1.5">Avg</td>
+            <td className={cell}>{rupees(a.running)}</td>
+            <td className={cell}>{L(a.litres)}</td>
+            <td className={cell}>{rupees(a.revenue)}</td>
+            <td className="py-1.5 text-right">{a.revenue >= a.running ? <Check size={15} className="inline text-brand" /> : <span className="text-danger font-black">✕</span>}</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
   );
 }
 

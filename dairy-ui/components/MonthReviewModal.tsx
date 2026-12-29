@@ -11,7 +11,7 @@ interface Cow { herdId: number; name: string; imageUrl?: string | null; weightKg
 interface Sick { herdId: number; name: string; imageUrl?: string | null; problem?: string | null; label?: string | null; symptoms?: string | null; notes?: string | null; openedDate: string }
 interface Review {
   month: string;
-  /** Reminders untouched: weekly chores' missed dates, and Sundays whose week's weighing wasn't done for every milking cow. */
+  /** Reminders Missed: weekly chores' missed dates, and Sundays whose week's weighing wasn't done for every milking cow. */
   weekly: { missed: number; chores: { title: string; dates: string[] }[]; weights: { sunday: string; weighed: number; of: number }[] };
   sick: Sick[];
   cows: Cow[]; milking: number; underweight: number; legsChecked: number; weakLegs: number;
@@ -117,7 +117,7 @@ export default function MonthReviewModal({ initialMonth, forced, onClose }: { in
     <div className="space-y-3">
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <Tile icon={<ListX size={13} />} label="Reminders untouched" value={r.weekly.missed}
+        <Tile icon={<ListX size={13} />} label="Reminders Missed" value={r.weekly.missed}
           tone={r.weekly.missed ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'} active={panel === 'weekly'} onClick={() => setPanel('weekly')} />
         <Tile icon={<Stethoscope size={13} />} label="Sick bay" value={r.sick.length}
           tone={r.sick.length ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'} active={panel === 'sick'} onClick={() => setPanel('sick')} />

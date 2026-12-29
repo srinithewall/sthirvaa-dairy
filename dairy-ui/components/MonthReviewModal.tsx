@@ -60,7 +60,7 @@ export default function MonthReviewModal({ initialMonth, forced, onClose }: { in
   const { showToast } = useNotification();
   const [month, setMonth] = useState<string | null>(initialMonth);
   const [r, setR] = useState<Review | null>(null);
-  const [panel, setPanel] = useState<Panel>('legs');
+  const [panel, setPanel] = useState<Panel>('weekly');
   const [ticked, setTicked] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -119,13 +119,13 @@ export default function MonthReviewModal({ initialMonth, forced, onClose }: { in
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <Tile icon={<ListX size={13} />} label="Reminders Missed" value={r.weekly.missed}
           tone={r.weekly.missed ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'} active={panel === 'weekly'} onClick={() => setPanel('weekly')} />
-        <Tile icon={<Stethoscope size={13} />} label="Sick bay" value={r.sick.length}
-          tone={r.sick.length ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'} active={panel === 'sick'} onClick={() => setPanel('sick')} />
         <Tile icon={<Scale size={13} />} label="Underweight" value={r.underweight} total={r.milking}
           tone={r.underweight ? 'bg-orange-50 text-orange-700' : 'bg-emerald-50 text-emerald-700'} active={panel === 'weight'} onClick={() => setPanel('weight')} />
         <Tile icon={<Footprints size={13} />} label={r.weakLegs ? `Legs · ${r.weakLegs} weak` : 'Legs checked'} value={r.legsChecked} total={r.milking}
           tone={!allLegs ? 'bg-amber-50 text-amber-800' : r.weakLegs ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}
           active={panel === 'legs'} onClick={() => setPanel('legs')} />
+        <Tile icon={<Stethoscope size={13} />} label="Sick bay" value={r.sick.length}
+          tone={r.sick.length ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'} active={panel === 'sick'} onClick={() => setPanel('sick')} />
       </div>
 
       <div className="bg-white rounded-2xl border border-border-custom card-shadow overflow-hidden">

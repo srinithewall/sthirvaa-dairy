@@ -48,7 +48,7 @@ public class MonthReviewService {
     private final StaffRepository staff;
     private final SettlementService settlement;
 
-    public MonthReviewService(@Value("${review.partners:Bhavya,Srinivas,Lokesh}") String partnerList,
+    public MonthReviewService(@Value("${review.partners:Lokesh,Bhavya,Srinivas}") String partnerList,
                               ReviewSignatureRepository signatures, LegCheckRepository legs,
                               FarmActivityLogRepository logs, FarmActivityRepository activities,
                               TreatmentCaseRepository cases, HerdRepository herds, MilkRecordRepository milk,

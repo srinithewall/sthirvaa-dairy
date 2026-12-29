@@ -25,6 +25,8 @@ export function CaseCard({ v, onOpen, showAnimal }: { v: TreatmentCaseView; onOp
               {open ? `Day ${v.dayNumber}` : `${OUTCOME[v.case.status].label} · ${dayMonth(v.case.closedDate)}`}
             </span>
             {v.doses.length > 0 && <span className="px-1.5 py-0.5 rounded bg-surface2 text-text2">💊 {v.doses.length}</span>}
+            {open && v.case.waitingVet && <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white">⏳ Technician</span>}
+            {v.case.photoUrl && <span className="px-1.5 py-0.5 rounded bg-surface2 text-text2">📷</span>}
             {v.milkHoldActive && <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-600 text-white"><Milk size={10} /> {dayMonth(v.milkHoldUntil)}</span>}
             {open && v.case.followUpDate && (
               <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded ${recheckDue ? 'bg-amber-500 text-white' : 'bg-surface2 text-text2'}`}>

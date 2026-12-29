@@ -80,6 +80,14 @@ public class TreatmentCase {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    /** Photo of what was seen (lump, wound, udder ...). */
+    @Column(name = "photo_url", length = 500)
+    private String photoUrl;
+
+    /** True while the case waits for the technician / vet to come and look. */
+    @Column(name = "waiting_vet")
+    private Boolean waitingVet;
+
     @Column(name = "created_by", length = 100)
     private String createdBy;
 

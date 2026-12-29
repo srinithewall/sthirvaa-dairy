@@ -2,8 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  X, Check, Search, Plus, Minus, Trash2, Milk, Stethoscope, CalendarClock, HeartPulse, Pill, Flag,
-  ShieldCheck, Skull, BadgeIndianRupee, RotateCcw, AlertTriangle,
+  X, Check, Search, Info, Plus, Minus, Trash2, Milk, Stethoscope, CalendarClock, HeartPulse, Pill, Flag,
+  ShieldCheck, Skull, BadgeIndianRupee, RotateCcw, AlertTriangle, Camera, Hourglass, Loader2, Home, CircleCheck, Circle, ClipboardList,
 } from 'lucide-react';
 import api, { formatImageUrl } from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
@@ -13,6 +13,7 @@ import {
   PROBLEMS, problemOf, VITAL_RANGES, vitalTone, OUTCOME, rs, dayMonth, isoDay, addDaysIso,
   type TreatmentCaseView, type TreatmentCaseRecord, type TreatmentDose,
 } from '@/lib/treatments';
+import { usePlans, groupPlan, schedule, HOME_ROUTE, type PlanItem } from '@/lib/treatmentPlans';
 
 export interface CaseAnimal { id: number; tagNumber: string; animalName?: string; imageUrl?: string | null; animalType?: string; status?: string; animalStatus?: string; birthDate?: string }
 
@@ -118,7 +119,7 @@ export default function TreatmentCaseSheet({ initial, animal, onClose, onChanged
     problem: !!view,
     vitals: !!(view?.case.temperature || view?.case.heartRate || view?.case.breathRate || view?.case.rumen || view?.case.appetite),
     medicines: (view?.doses.length ?? 0) > 0,
-    vet: !!(view?.case.vetName || view?.case.vetFee || view?.case.followUpDate),
+    vet: !!(view?.case.vetName || view?.case.vetFee || view?.case.followUpDate || view?.case.waitingVet),
     close: !!view && view.case.status !== 'OPEN',
   };
 
@@ -138,13 +139,16 @@ export default function TreatmentCaseSheet({ initial, animal, onClose, onChanged
               {who.name || who.tag || 'New treatment case'}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] font-black">
-              {form.problem && <span className="inline-flex items-center gap-1"><prob.icon size={13} />{prob.label}</span>}
+              {form.problem && <span className="inline-flex items-center gap-1"><prob.icon size={13} />{view && view.case.problem === form.problem ? view.problemLabel : prob.label}</span>}
               {view && <span className={`px-1.5 py-0.5 rounded ${OUTCOME[view.case.status].color}`}>Day {view.dayNumber} · {OUTCOME[view.case.status].label}</span>}
               {view && view.totalCost > 0 && <span className="px-1.5 py-0.5 rounded bg-white/70">{rs(view.totalCost)}</span>}
               {view?.milkHoldActive && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600 text-white">
                   <Milk size={12} /> Discard till {dayMonth(view.milkHoldUntil)}
                 </span>
+              )}
+              {view?.case.waitingVet && view.case.status === 'OPEN' && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500 text-white"><Hourglass size={12} /> Waiting for technician</span>
               )}
               {view?.notForMilking && <span className="px-1.5 py-0.5 rounded bg-red-600 text-white">Not for milking cows</span>}
             </div>
@@ -244,6 +248,46 @@ function ProblemStep({ form, set, picked, setPicked, locked }: {
         <input type="date" disabled={locked} value={form.openedDate ?? ''} max={isoDay()} onChange={e => set('openedDate', e.target.value)}
           className="border border-border-custom rounded-lg px-2 py-2 text-[13px] self-start" title="Day it was noticed" />
       </div>
+      <CasePhoto url={form.photoUrl ?? null} onChange={u => set('photoUrl', u)} locked={locked} />
+    </div>
+  );
+}
+
+/** One photo of what was seen; tap to replace, ✕ to remove. Saved with the case. */
+function CasePhoto({ url, onChange, locked }: { url: string | null; onChange: (u: string | null) => void; locked: boolean }) {
+  const { showToast } = useNotification();
+  const [busy, setBusy] = useState(false);
+  const [big, setBig] = useState(false);
+  const pick = async (file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { showToast('Pick a photo', 'error'); return; }
+    setBusy(true);
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await api.post('/files/upload?type=treatments', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      onChange(res.data.url);
+    } catch { showToast('Photo upload failed', 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex items-center gap-3">
+      {url ? (
+        <div className="relative w-24 h-24 rounded-xl overflow-hidden border border-border-custom shrink-0">
+          <img src={formatImageUrl(url)} alt="Problem photo" className="w-full h-full object-cover cursor-zoom-in" onClick={() => setBig(true)} />
+          {!locked && <button type="button" onClick={() => onChange(null)} className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white grid place-items-center"><X size={13} /></button>}
+        </div>
+      ) : null}
+      {!locked && (
+        <label className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border-2 border-dashed border-border-custom text-[13px] font-black text-text2 cursor-pointer ${busy ? 'opacity-50' : ''}`}>
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />} {url ? 'Change photo' : 'Add photo'}
+          <input type="file" accept="image/*" capture="environment" className="hidden" disabled={busy} onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+      )}
+      {big && url && (
+        <div className="fixed inset-0 z-[3100] bg-black/80 grid place-items-center p-4" onClick={() => setBig(false)}>
+          <img src={formatImageUrl(url)} alt="Problem photo" className="max-w-full max-h-full rounded-lg" />
+        </div>
+      )}
     </div>
   );
 }
@@ -306,19 +350,36 @@ function Face({ a, size = 'w-10 h-10' }: { a: { imageUrl?: string | null; tagNum
 }
 
 /* ─── Step 2: vitals ─── */
+/** How to take each reading, behind the ⓘ next to its name. */
+const HOW_TO_MEASURE: Record<'temperature' | 'heartRate' | 'breathRate' | 'rumen' | 'appetite', string> = {
+  temperature: 'Digital thermometer in the rectum, tip against the wall, 1 minute.',
+  heartRate: 'Stethoscope on the left chest behind the elbow; count beats for 15 s × 4.',
+  breathRate: 'Watch the right flank rise while she stands calm; count for 30 s × 2.',
+  rumen: 'Fist or stethoscope in the hollow of the left flank for 2 minutes: 2–3 rolls = normal, 1 = slow, none = stopped.',
+  appetite: 'Offer fresh fodder and watch for 10 minutes; check if she is chewing the cud.',
+};
+
+function HowTo({ k, open, onToggle }: { k: keyof typeof HOW_TO_MEASURE; open: string | null; onToggle: (k: string | null) => void }) {
+  return (
+    <button type="button" title="How to measure" onClick={() => onToggle(open === k ? null : k)}
+      className={`w-4 h-4 rounded-full grid place-items-center ${open === k ? 'bg-sky-600 text-white' : 'text-sky-700'}`}><Info size={12} /></button>
+  );
+}
+
 function VitalsStep({ form, set, locked }: { form: Partial<TreatmentCaseRecord>; set: SetFn; locked: boolean }) {
+  const [how, setHow] = useState<string | null>(null);
   const num = (k: 'temperature' | 'heartRate' | 'breathRate', step: number, start: number, decimals = 0) => {
     const r = VITAL_RANGES[k];
     const v = form[k];
     const bump = (d: number) => set(k, +(((v ?? start) + d).toFixed(decimals)));
     return (
-      <div className="rounded-xl bg-surface2 p-3 flex flex-col items-center gap-1.5">
-        <div className="text-[11px] font-black text-text3 uppercase">{r.label}</div>
+      <div className="rounded-xl bg-surface2 px-1.5 py-2.5 flex flex-col items-center gap-1 min-w-0">
+        <div className="flex items-center gap-1 text-[11px] font-black text-text3 uppercase">{r.label}<HowTo k={k} open={how} onToggle={setHow} /></div>
+        <input disabled={locked} inputMode="decimal" value={v ?? ''} placeholder="—"
+          onChange={e => set(k, e.target.value === '' ? null : Number(e.target.value))}
+          className={`w-full min-w-0 text-center text-[22px] font-black bg-transparent tabular-nums ${vitalTone(v, k)}`} />
         <div className="flex items-center gap-2">
           <button disabled={locked} onClick={() => bump(-step)} className="w-8 h-8 rounded-full bg-white grid place-items-center"><Minus size={14} /></button>
-          <input disabled={locked} inputMode="decimal" value={v ?? ''} placeholder="—"
-            onChange={e => set(k, e.target.value === '' ? null : Number(e.target.value))}
-            className={`w-20 text-center text-[24px] font-black bg-transparent tabular-nums ${vitalTone(v, k)}`} />
           <button disabled={locked} onClick={() => bump(step)} className="w-8 h-8 rounded-full bg-white grid place-items-center"><Plus size={14} /></button>
         </div>
         <div className="text-[10px] font-bold text-text3 tabular-nums">{r.min}–{r.max}{r.unit}</div>
@@ -327,7 +388,8 @@ function VitalsStep({ form, set, locked }: { form: Partial<TreatmentCaseRecord>;
   };
   const pick = (k: 'rumen' | 'appetite', title: string) => (
     <div>
-      <div className="text-[11px] font-black text-text3 uppercase mb-1.5">{title}</div>
+      <div className="flex items-center gap-1 text-[11px] font-black text-text3 uppercase mb-1.5">{title}<HowTo k={k} open={how} onToggle={setHow} /></div>
+      {how === k && <div className="mb-1.5 rounded-lg bg-sky-50 text-sky-900 px-2.5 py-1.5 text-[12px] font-bold">{HOW_TO_MEASURE[k]}</div>}
       <div className="grid grid-cols-3 gap-2">
         {LEVELS[k].map(o => (
           <button key={o.v} disabled={locked} onClick={() => set(k, form[k] === o.v ? null : o.v)}
@@ -338,11 +400,14 @@ function VitalsStep({ form, set, locked }: { form: Partial<TreatmentCaseRecord>;
   );
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {num('temperature', 0.2, 101.5, 1)}
         {num('heartRate', 2, 66)}
         {num('breathRate', 2, 36)}
       </div>
+      {how && how !== 'rumen' && how !== 'appetite' && (
+        <div className="-mt-2 rounded-lg bg-sky-50 text-sky-900 px-2.5 py-1.5 text-[12px] font-bold">{HOW_TO_MEASURE[how as keyof typeof HOW_TO_MEASURE]}</div>
+      )}
       {pick('rumen', 'Rumen')}
       {pick('appetite', 'Appetite')}
     </div>
@@ -354,7 +419,7 @@ function MedicinesStep({ view, locked, onView, fail, confirm }: {
   view: TreatmentCaseView; locked: boolean; onView: (v: TreatmentCaseView) => void;
   fail: (e: any, msg: string) => void; confirm: (msg: string, fn: () => void, tone?: any) => void;
 }) {
-  const [adding, setAdding] = useState(view.doses.length === 0 && !locked);
+  const [adding, setAdding] = useState(false);
   const remove = (d: TreatmentDose) => confirm(`Remove ${d.medicineName}?`, async () => {
     try { onView((await api.delete(`/herds/treatments/${view.case.id}/doses/${d.id}`)).data); }
     catch (e) { fail(e, 'Could not remove'); }
@@ -362,11 +427,13 @@ function MedicinesStep({ view, locked, onView, fail, confirm }: {
 
   return (
     <div className="space-y-3">
+      <PlanCard view={view} locked={locked} onView={onView} fail={fail} confirm={confirm} />
       {view.doses.map(d => {
         const holdLive = d.milkHoldUntil && d.milkHoldUntil >= isoDay();
         return (
           <div key={d.id} className="rounded-xl border border-border-custom p-3 flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-red-50 text-red-700 grid place-items-center shrink-0"><Pill size={17} /></div>
+            <div className={`w-9 h-9 rounded-lg grid place-items-center shrink-0 ${d.route === HOME_ROUTE ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+              {d.route === HOME_ROUTE ? <Home size={17} /> : <Pill size={17} />}</div>
             <div className="flex-1 min-w-0">
               <div className="font-black text-[14px] leading-tight">{d.medicineName}</div>
               <div className="text-[12px] text-text2">{d.dose}</div>
@@ -396,6 +463,87 @@ function MedicinesStep({ view, locked, onView, fail, confirm }: {
       {!locked && (adding
         ? <AddDose caseId={view.case.id} onAdded={v => { onView(v); setAdding(false); }} onCancel={view.doses.length ? () => setAdding(false) : undefined} fail={fail} />
         : <button onClick={() => setAdding(true)} className="w-full rounded-xl border-2 border-dashed border-border-custom py-3 text-[13px] font-black text-brand flex items-center justify-center gap-2"><Plus size={16} /> Add medicine</button>)}
+    </div>
+  );
+}
+
+/**
+ * The plan for the case's problem (Monitor → Vet → Treatment plans): home remedies and shelf medicines,
+ * each with a Given tick that records it on the case (and untick to take it off), and when to call the vet.
+ */
+function PlanCard({ view, locked, onView, fail, confirm }: {
+  view: TreatmentCaseView; locked: boolean; onView: (v: TreatmentCaseView) => void;
+  fail: (e: any, msg: string) => void; confirm: (msg: string, fn: () => void, tone?: any) => void;
+}) {
+  const { items } = usePlans();
+  const [shelf, setShelf] = useState<ShelfMedicine[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => { api.get('/shed/medicines').then(r => setShelf(r.data?.items ?? [])).catch(() => setShelf([])); }, []);
+  const plan = groupPlan(items ?? [], view.case.problem);
+  if (!plan) return null;
+  const prob = problemOf(view.case.problem);
+
+  const doseOf = (i: PlanItem) => view.doses.find(d => d.medicineName === i.name && (i.kind === 'HOME') === (d.route === HOME_ROUTE));
+  const toggle = async (i: PlanItem) => {
+    const given = doseOf(i);
+    if (given) {
+      confirm(`Not given: ${i.name}?`, async () => {
+        try { onView((await api.delete(`/herds/treatments/${view.case.id}/doses/${given.id}`)).data); }
+        catch (e) { fail(e, 'Could not undo'); }
+      }, 'danger');
+      return;
+    }
+    setBusy(i.name);
+    try {
+      const base = { timesPerDay: i.timesPerDay ?? 1, days: i.days ?? 1, startDate: isoDay() };
+      const med = i.kind === 'MEDICINE' ? shelf.find(m => m.name === i.name) : undefined;
+      const body = i.kind === 'HOME'
+        ? { ...base, medicineName: i.name, route: HOME_ROUTE, dose: i.how ?? '', cost: 0, milkDays: 0 }
+        : med ? { ...base, medicineId: med.id } : { ...base, medicineName: i.name, dose: i.how ?? '' };
+      onView((await api.post(`/herds/treatments/${view.case.id}/doses`, body)).data);
+    } catch (e) { fail(e, 'Could not record it'); } finally { setBusy(null); }
+  };
+
+  const row = (i: PlanItem) => {
+    const given = doseOf(i);
+    const med = i.kind === 'MEDICINE' ? shelf.find(m => m.name === i.name) : undefined;
+    const detail = i.kind === 'HOME' ? i.how : [med?.dose, i.how].filter(Boolean).join(' · ');
+    return (
+      <div key={i.id ?? `${i.kind}-${i.name}`} className="flex items-start gap-2.5 py-2 border-t first:border-t-0 border-border-custom">
+        <div className="flex-1 min-w-0">
+          <div className="font-black text-[13px] leading-tight">{i.name}</div>
+          {detail && <div className="text-[11px] text-text2">{detail}</div>}
+          <div className="flex flex-wrap gap-1 mt-1 text-[10px] font-black">
+            <span className="px-1.5 py-0.5 rounded bg-surface2">{schedule(i)}</span>
+            {(med?.milkDays ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-50 text-red-700"><Milk size={10} /> {med!.milkDays} d</span>}
+            {(med?.milkDays ?? 0) < 0 && <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700">Dry only</span>}
+          </div>
+        </div>
+        <button type="button" disabled={locked || busy === i.name} onClick={() => toggle(i)}
+          className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-black border disabled:opacity-50 ${given ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-text2 border-border-custom'}`}>
+          {given ? <CircleCheck size={14} /> : <Circle size={14} />} Given
+        </button>
+      </div>
+    );
+  };
+
+  return (
+    <div className="rounded-xl border border-border-custom overflow-hidden">
+      <div className={`flex items-center gap-2 px-3 py-2 text-[13px] font-black ${prob.color}`}>
+        <ClipboardList size={15} /> Treatment plan · {prob.label}
+      </div>
+      <div className="px-3 py-1">
+        {plan.home.length > 0 && <div className="pt-2 text-[10px] font-black text-text3 uppercase flex items-center gap-1"><Home size={12} /> a) Home remedies</div>}
+        {plan.home.map(row)}
+        {plan.medicines.length > 0 && <div className="pt-3 text-[10px] font-black text-text3 uppercase flex items-center gap-1"><Pill size={12} /> b) General medicine</div>}
+        {plan.medicines.map(row)}
+      </div>
+      {plan.vetIf.length > 0 && (
+        <div className="bg-red-50 px-3 py-2">
+          <div className="text-[10px] font-black text-red-700 uppercase flex items-center gap-1"><Stethoscope size={12} /> Call the vet if</div>
+          <ul className="mt-1 space-y-0.5">{plan.vetIf.map(v => <li key={v.id ?? v.name} className="text-[12px] font-bold text-red-800">• {v.name}</li>)}</ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -616,6 +764,11 @@ function VetStep({ form, set, view, locked }: { form: Partial<TreatmentCaseRecor
   const other = form.followUpDate && !choices.some(c => c.d === form.followUpDate) ? form.followUpDate : null;
   return (
     <div className="space-y-5">
+      <button type="button" disabled={locked} onClick={() => set('waitingVet', !form.waitingVet)}
+        className={`w-full flex items-center gap-2 px-3 py-2.5 rounded-lg border-2 text-[14px] font-black ${form.waitingVet ? 'bg-amber-500 border-amber-500 text-white' : 'border-border-custom text-text2'}`}>
+        <Hourglass size={16} /> Waiting for technician / vet
+        <span className="ml-auto">{form.waitingVet ? <CircleCheck size={18} /> : <Circle size={18} />}</span>
+      </button>
       <VetPicker value={form.vetName ?? ''} onChange={v => set('vetName', v)} locked={locked} />
 
       <div>

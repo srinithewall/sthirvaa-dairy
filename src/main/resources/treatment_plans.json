@@ -1,0 +1,605 @@
+[
+ {
+  "problem": "DIARRHOEA",
+  "kind": "HOME",
+  "name": "Homemade ORS",
+  "how": "5 L clean water + 2 tsp salt + 100 g jaggery, to drink",
+  "timesPerDay": 3,
+  "days": 3,
+  "sortOrder": 1
+ },
+ {
+  "problem": "DIARRHOEA",
+  "kind": "HOME",
+  "name": "Rice kanji",
+  "how": "2 L cooled rice water",
+  "timesPerDay": 2,
+  "days": 2,
+  "sortOrder": 2
+ },
+ {
+  "problem": "DIARRHOEA",
+  "kind": "HOME",
+  "name": "Dry hay only",
+  "how": "No green fodder or concentrate for a day, then bring back slowly",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 3
+ },
+ {
+  "problem": "DIARRHOEA",
+  "kind": "MEDICINE",
+  "name": "Anti-diarrhoea powder",
+  "how": "In water by mouth",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 4
+ },
+ {
+  "problem": "DIARRHOEA",
+  "kind": "MEDICINE",
+  "name": "Electrolyte powder",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 5
+ },
+ {
+  "problem": "DIARRHOEA",
+  "kind": "VET_IF",
+  "name": "Blood or mucus in the dung",
+  "sortOrder": 6
+ },
+ {
+  "problem": "DIARRHOEA",
+  "kind": "VET_IF",
+  "name": "Fever above 103 °F",
+  "sortOrder": 7
+ },
+ {
+  "problem": "DIARRHOEA",
+  "kind": "VET_IF",
+  "name": "Stops eating or drinking",
+  "sortOrder": 8
+ },
+ {
+  "problem": "DIARRHOEA",
+  "kind": "VET_IF",
+  "name": "No better in 2 days",
+  "sortOrder": 9
+ },
+ {
+  "problem": "FEVER",
+  "kind": "HOME",
+  "name": "Cool down",
+  "how": "Shade, wet sacks on the back, cold water on the body",
+  "timesPerDay": 2,
+  "days": 2,
+  "sortOrder": 1
+ },
+ {
+  "problem": "FEVER",
+  "kind": "HOME",
+  "name": "Fresh water and green fodder",
+  "how": "Plenty of clean water; soft green fodder",
+  "timesPerDay": 1,
+  "days": 3,
+  "sortOrder": 2
+ },
+ {
+  "problem": "FEVER",
+  "kind": "MEDICINE",
+  "name": "Paracetamol bolus 1.5 g",
+  "timesPerDay": 2,
+  "days": 2,
+  "sortOrder": 3
+ },
+ {
+  "problem": "FEVER",
+  "kind": "VET_IF",
+  "name": "Fever above 104 °F",
+  "sortOrder": 4
+ },
+ {
+  "problem": "FEVER",
+  "kind": "VET_IF",
+  "name": "Fever for more than 2 days",
+  "sortOrder": 5
+ },
+ {
+  "problem": "FEVER",
+  "kind": "VET_IF",
+  "name": "Fast or noisy breathing",
+  "sortOrder": 6
+ },
+ {
+  "problem": "FEVER",
+  "kind": "VET_IF",
+  "name": "Stops eating",
+  "sortOrder": 7
+ },
+ {
+  "problem": "OFF_FEED",
+  "kind": "HOME",
+  "name": "Jaggery and ginger",
+  "how": "250 g jaggery + 50 g crushed ginger in feed",
+  "timesPerDay": 1,
+  "days": 2,
+  "sortOrder": 1
+ },
+ {
+  "problem": "OFF_FEED",
+  "kind": "HOME",
+  "name": "Fresh green fodder",
+  "how": "Small fresh green fodder, clean water",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 2
+ },
+ {
+  "problem": "OFF_FEED",
+  "kind": "MEDICINE",
+  "name": "Rumen stimulant",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 3
+ },
+ {
+  "problem": "OFF_FEED",
+  "kind": "MEDICINE",
+  "name": "Liver tonic",
+  "timesPerDay": 2,
+  "days": 5,
+  "sortOrder": 4
+ },
+ {
+  "problem": "OFF_FEED",
+  "kind": "VET_IF",
+  "name": "No dung for 12 hours",
+  "sortOrder": 5
+ },
+ {
+  "problem": "OFF_FEED",
+  "kind": "VET_IF",
+  "name": "Belly swelling",
+  "sortOrder": 6
+ },
+ {
+  "problem": "OFF_FEED",
+  "kind": "VET_IF",
+  "name": "Fever",
+  "sortOrder": 7
+ },
+ {
+  "problem": "OFF_FEED",
+  "kind": "VET_IF",
+  "name": "Not eating for 2 days",
+  "sortOrder": 8
+ },
+ {
+  "problem": "BLOAT",
+  "kind": "HOME",
+  "name": "Walk her slowly",
+  "how": "Front legs on higher ground; no lying down",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 1
+ },
+ {
+  "problem": "BLOAT",
+  "kind": "HOME",
+  "name": "Cooking oil",
+  "how": "500 ml groundnut or mustard oil by mouth, slowly",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 2
+ },
+ {
+  "problem": "BLOAT",
+  "kind": "HOME",
+  "name": "Stop wet green fodder",
+  "how": "Dry hay only until the belly is soft",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 3
+ },
+ {
+  "problem": "BLOAT",
+  "kind": "MEDICINE",
+  "name": "Anti-bloat liquid",
+  "how": "Repeat after 6 hours if needed",
+  "timesPerDay": 2,
+  "days": 1,
+  "sortOrder": 4
+ },
+ {
+  "problem": "BLOAT",
+  "kind": "MEDICINE",
+  "name": "Sodium bicarbonate",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 5
+ },
+ {
+  "problem": "BLOAT",
+  "kind": "VET_IF",
+  "name": "Left side tight like a drum",
+  "sortOrder": 6
+ },
+ {
+  "problem": "BLOAT",
+  "kind": "VET_IF",
+  "name": "Breathing with the mouth open",
+  "sortOrder": 7
+ },
+ {
+  "problem": "BLOAT",
+  "kind": "VET_IF",
+  "name": "She goes down — emergency",
+  "sortOrder": 8
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "HOME",
+  "name": "Strip the quarter",
+  "how": "Milk the bad quarter out fully, last; throw the milk away",
+  "timesPerDay": 5,
+  "days": 3,
+  "sortOrder": 1
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "HOME",
+  "name": "Clean udder",
+  "how": "Wash with warm water and dry before milking",
+  "timesPerDay": 2,
+  "days": 5,
+  "sortOrder": 2
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "MEDICINE",
+  "name": "CMT kit",
+  "how": "Find the bad quarter",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 3
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "MEDICINE",
+  "name": "Mastitis tube (cefoperazone)",
+  "how": "After milking",
+  "timesPerDay": 1,
+  "days": 3,
+  "sortOrder": 4
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "MEDICINE",
+  "name": "Udder gel (herbal)",
+  "timesPerDay": 2,
+  "days": 5,
+  "sortOrder": 5
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "MEDICINE",
+  "name": "Iodine teat dip",
+  "how": "After every milking",
+  "timesPerDay": 2,
+  "days": 7,
+  "sortOrder": 6
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "VET_IF",
+  "name": "Watery or bloody milk",
+  "sortOrder": 7
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "VET_IF",
+  "name": "Udder hot and hard",
+  "sortOrder": 8
+ },
+ {
+  "problem": "MASTITIS",
+  "kind": "VET_IF",
+  "name": "Fever or off feed",
+  "sortOrder": 9
+ },
+ {
+  "problem": "LAMENESS",
+  "kind": "HOME",
+  "name": "Clean and check the hoof",
+  "how": "Wash; remove stone or thorn",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 1
+ },
+ {
+  "problem": "LAMENESS",
+  "kind": "HOME",
+  "name": "Dry soft floor",
+  "how": "Keep her on dry, soft ground",
+  "timesPerDay": 1,
+  "days": 5,
+  "sortOrder": 2
+ },
+ {
+  "problem": "LAMENESS",
+  "kind": "MEDICINE",
+  "name": "Copper sulphate foot bath",
+  "timesPerDay": 1,
+  "days": 5,
+  "sortOrder": 3
+ },
+ {
+  "problem": "LAMENESS",
+  "kind": "MEDICINE",
+  "name": "Povidone iodine 5%",
+  "how": "Hoof and between the claws",
+  "timesPerDay": 2,
+  "days": 5,
+  "sortOrder": 4
+ },
+ {
+  "problem": "LAMENESS",
+  "kind": "VET_IF",
+  "name": "Swelling above the hoof",
+  "sortOrder": 5
+ },
+ {
+  "problem": "LAMENESS",
+  "kind": "VET_IF",
+  "name": "Cannot stand",
+  "sortOrder": 6
+ },
+ {
+  "problem": "LAMENESS",
+  "kind": "VET_IF",
+  "name": "No better in 3 days",
+  "sortOrder": 7
+ },
+ {
+  "problem": "WOUND",
+  "kind": "HOME",
+  "name": "Wash the wound",
+  "how": "Clean water, remove dirt",
+  "timesPerDay": 2,
+  "days": 5,
+  "sortOrder": 1
+ },
+ {
+  "problem": "WOUND",
+  "kind": "HOME",
+  "name": "Turmeric paste",
+  "how": "Turmeric + coconut oil around the wound",
+  "timesPerDay": 1,
+  "days": 5,
+  "sortOrder": 2
+ },
+ {
+  "problem": "WOUND",
+  "kind": "MEDICINE",
+  "name": "Povidone iodine 5%",
+  "timesPerDay": 2,
+  "days": 5,
+  "sortOrder": 3
+ },
+ {
+  "problem": "WOUND",
+  "kind": "MEDICINE",
+  "name": "Wound spray",
+  "how": "Keeps flies off",
+  "timesPerDay": 1,
+  "days": 5,
+  "sortOrder": 4
+ },
+ {
+  "problem": "WOUND",
+  "kind": "VET_IF",
+  "name": "Deep or large wound",
+  "sortOrder": 5
+ },
+ {
+  "problem": "WOUND",
+  "kind": "VET_IF",
+  "name": "Bleeding will not stop",
+  "sortOrder": 6
+ },
+ {
+  "problem": "WOUND",
+  "kind": "VET_IF",
+  "name": "Maggots or pus",
+  "sortOrder": 7
+ },
+ {
+  "problem": "CALVING",
+  "kind": "HOME",
+  "name": "Clean dry bedding",
+  "how": "Quiet, clean, dry place",
+  "timesPerDay": 1,
+  "days": 2,
+  "sortOrder": 1
+ },
+ {
+  "problem": "CALVING",
+  "kind": "HOME",
+  "name": "Warm water",
+  "how": "Lukewarm water to drink with a little jaggery",
+  "timesPerDay": 3,
+  "days": 2,
+  "sortOrder": 2
+ },
+ {
+  "problem": "CALVING",
+  "kind": "MEDICINE",
+  "name": "Liquid calcium",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 3
+ },
+ {
+  "problem": "CALVING",
+  "kind": "MEDICINE",
+  "name": "Uterine tonic (herbal)",
+  "timesPerDay": 1,
+  "days": 5,
+  "sortOrder": 4
+ },
+ {
+  "problem": "CALVING",
+  "kind": "VET_IF",
+  "name": "Straining over an hour with no calf",
+  "sortOrder": 5
+ },
+ {
+  "problem": "CALVING",
+  "kind": "VET_IF",
+  "name": "Calf in the wrong position",
+  "sortOrder": 6
+ },
+ {
+  "problem": "CALVING",
+  "kind": "VET_IF",
+  "name": "Bleeding",
+  "sortOrder": 7
+ },
+ {
+  "problem": "PLACENTA",
+  "kind": "HOME",
+  "name": "Do not pull it",
+  "how": "Leave the placenta; keep the tail area clean",
+  "timesPerDay": 2,
+  "days": 2,
+  "sortOrder": 1
+ },
+ {
+  "problem": "PLACENTA",
+  "kind": "HOME",
+  "name": "Warm water",
+  "how": "Lukewarm water to drink",
+  "timesPerDay": 3,
+  "days": 2,
+  "sortOrder": 2
+ },
+ {
+  "problem": "PLACENTA",
+  "kind": "MEDICINE",
+  "name": "Uterine tonic (herbal)",
+  "timesPerDay": 2,
+  "days": 5,
+  "sortOrder": 3
+ },
+ {
+  "problem": "PLACENTA",
+  "kind": "MEDICINE",
+  "name": "Liquid calcium",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 4
+ },
+ {
+  "problem": "PLACENTA",
+  "kind": "VET_IF",
+  "name": "Not out in 24 hours",
+  "sortOrder": 5
+ },
+ {
+  "problem": "PLACENTA",
+  "kind": "VET_IF",
+  "name": "Bad smell",
+  "sortOrder": 6
+ },
+ {
+  "problem": "PLACENTA",
+  "kind": "VET_IF",
+  "name": "Fever",
+  "sortOrder": 7
+ },
+ {
+  "problem": "MILK_FEVER",
+  "kind": "HOME",
+  "name": "Keep her on her chest",
+  "how": "Prop her up, not flat on her side; soft bedding",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 1
+ },
+ {
+  "problem": "MILK_FEVER",
+  "kind": "HOME",
+  "name": "Do not milk out fully",
+  "how": "Take only some milk for 2 days",
+  "timesPerDay": 2,
+  "days": 2,
+  "sortOrder": 2
+ },
+ {
+  "problem": "MILK_FEVER",
+  "kind": "MEDICINE",
+  "name": "Liquid calcium",
+  "how": "Only if she can swallow",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 3
+ },
+ {
+  "problem": "MILK_FEVER",
+  "kind": "VET_IF",
+  "name": "She is down or cannot stand — emergency, calcium into the vein",
+  "sortOrder": 4
+ },
+ {
+  "problem": "MILK_FEVER",
+  "kind": "VET_IF",
+  "name": "Cold ears, shaking",
+  "sortOrder": 5
+ },
+ {
+  "problem": "SKIN",
+  "kind": "HOME",
+  "name": "Neem leaf wash",
+  "how": "Boiled neem leaf water, cooled, wash the body",
+  "timesPerDay": 1,
+  "days": 3,
+  "sortOrder": 1
+ },
+ {
+  "problem": "SKIN",
+  "kind": "HOME",
+  "name": "Clean the shed",
+  "how": "Scrub floor and wall cracks where ticks hide",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 2
+ },
+ {
+  "problem": "SKIN",
+  "kind": "MEDICINE",
+  "name": "Deltamethrin tick wash",
+  "how": "Repeat after 7 days",
+  "timesPerDay": 1,
+  "days": 1,
+  "sortOrder": 3
+ },
+ {
+  "problem": "SKIN",
+  "kind": "VET_IF",
+  "name": "Fever with many ticks (tick fever)",
+  "sortOrder": 4
+ },
+ {
+  "problem": "SKIN",
+  "kind": "VET_IF",
+  "name": "Red or dark urine",
+  "sortOrder": 5
+ },
+ {
+  "problem": "SKIN",
+  "kind": "VET_IF",
+  "name": "Pale gums",
+  "sortOrder": 6
+ }
+]

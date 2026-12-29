@@ -73,6 +73,18 @@ public class TreatmentService {
         return PROBLEMS.getOrDefault(key, key == null ? "" : key);
     }
 
+    /**
+     * The name a case shows under: the problem, but for "Other" the farm's own words - the symptom
+     * up to the first ':' or '.', e.g. "Mouth / Jaw problem".
+     */
+    public static String caseLabel(TreatmentCase c) {
+        String s = c.getSymptoms();
+        if (!"OTHER".equals(c.getProblem()) || s == null || s.isBlank()) return problemLabel(c.getProblem());
+        String head = s.strip().split("[:.\\n]", 2)[0].strip();
+        if (head.isEmpty()) return problemLabel(c.getProblem());
+        return head.length() > 40 ? head.substring(0, 39).strip() + "…" : head;
+    }
+
     /* ─── Reads ─── */
 
     public List<Map<String, Object>> list(String status) {
@@ -164,6 +176,8 @@ public class TreatmentService {
         c.setVetFee(body.getVetFee() == null ? null : Math.max(0, body.getVetFee()));
         c.setFollowUpDate(body.getFollowUpDate());
         c.setNotes(body.getNotes());
+        c.setPhotoUrl(body.getPhotoUrl());
+        c.setWaitingVet(Boolean.TRUE.equals(body.getWaitingVet()));
         return cases.save(c);
     }
 
@@ -270,7 +284,7 @@ public class TreatmentService {
 
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("case", c);
-            m.put("problemLabel", problemLabel(c.getProblem()));
+            m.put("problemLabel", caseLabel(c));
             m.put("dayNumber", ChronoUnit.DAYS.between(c.getOpenedDate(), end) + 1);
             m.put("doses", ds);
             m.put("medicineCost", medCost);

@@ -17,6 +17,7 @@ export interface TreatmentCaseRecord {
   temperature?: number | null; heartRate?: number | null; breathRate?: number | null;
   rumen?: string | null; appetite?: string | null; vetName?: string | null; vetFee?: number | null;
   followUpDate?: string | null; notes?: string | null;
+  photoUrl?: string | null; waitingVet?: boolean | null;
 }
 
 /** A case as the API returns it: the record plus the animal, medicines, cost and milk hold. */

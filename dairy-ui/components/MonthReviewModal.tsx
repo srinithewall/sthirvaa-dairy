@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ListX, Stethoscope, Scale, Footprints, Check, X, Loader2, PenLine, ChevronRight, CircleCheck, Clock } from 'lucide-react';
+import { ListX, Stethoscope, Scale, Footprints, Check, X, Loader2, PenLine, ChevronRight, CircleCheck, Clock, BellRing } from 'lucide-react';
 import api, { formatImageUrl } from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
 import { PROBLEMS } from '@/lib/treatments';
@@ -81,6 +81,11 @@ export default function MonthReviewModal({ initialMonth, forced, onClose }: { in
     catch { showToast('Could not save', 'error'); }
   };
 
+  const testPush = async () => {
+    try { await api.post('/review/reminders/test'); showToast('Test reminder sent to your phone'); }
+    catch (e: any) { showToast(e.response?.data?.reason || 'Could not send', 'error'); }
+  };
+
   const sign = async () => {
     setBusy(true);
     try {
@@ -100,6 +105,7 @@ export default function MonthReviewModal({ initialMonth, forced, onClose }: { in
         <div className="shrink-0 flex items-center gap-2 px-4 py-3 bg-[#1b4332] text-white">
           <PenLine size={19} />
           <div className="font-black text-[17px] flex-1 min-w-0 truncate">{title}</div>
+          <button type="button" onClick={testPush} title="Send me a test reminder" aria-label="Send me a test reminder" className="p-1 opacity-80 hover:opacity-100"><BellRing size={18} /></button>
           {!forced && <button type="button" onClick={onClose} aria-label="Close" className="p-1 opacity-80 hover:opacity-100"><X size={20} /></button>}
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4">{body}</div>

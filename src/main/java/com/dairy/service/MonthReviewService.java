@@ -47,6 +47,17 @@ public class MonthReviewService {
     private final UserRepository users;
     private final StaffRepository staff;
     private final SettlementService settlement;
+    private PushNotificationService push;
+
+    /** The farm's day (the server runs on UTC; the 30th starts at midnight in India). */
+    static LocalDate today() {
+        return LocalDate.now(ChoreReminderService.ZONE);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPush(PushNotificationService push) {
+        this.push = push;
+    }
 
     public MonthReviewService(@Value("${review.partners:Lokesh,Bhavya,Srinivas}") String partnerList,
                               ReviewSignatureRepository signatures, LegCheckRepository legs,
@@ -78,6 +89,60 @@ public class MonthReviewService {
         return m != null && m.compareTo(FIRST_MONTH) >= 0 ? m : null;
     }
 
+    /**
+     * Pushes "acknowledge the monthly review" to every partner who hasn't yet, while a review is due
+     * (from the second-last day of the month until they sign, up to the {@link #GRACE_DAYS}th).
+     * Returns how many devices were sent to.
+     */
+    public int remindUnsigned(LocalDate day) {
+        if (push == null || !on()) return 0;
+        String month = dueMonth(day);
+        if (month == null) return 0;
+        Set<String> signed = signatures.findByMonth(month).stream().map(ReviewSignature::getPartner).collect(Collectors.toSet());
+        List<User> to = reviewRecipients(users.findAll(), u -> partnerOf(u.getUsername()), signed);
+        for (User u : to) sendReviewPush(u, month, signed.size());
+        return to.size();
+    }
+
+    private void sendReviewPush(User u, String month, int signedCount) {
+        String label = YearMonth.parse(month).getMonth().getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) + " " + month.substring(0, 4);
+        String body = "Please review and acknowledge it before settlement · " + signedCount + "/" + partners.size() + " signed";
+        push.sendMobilePush(u.getFcmToken(), "Monthly review · " + label, body, u.getUsername(),
+                Map.of("type", "REVIEW", "route", "/review?month=" + month));
+    }
+
+    /** Sends the review reminder to the caller's own device now, whatever the day - to check the push on a phone. */
+    public Map<String, Object> testPush(String login) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        User u = login == null ? null : users.findByUsername(login).or(() -> users.findByEmail(login)).orElse(null);
+        String month = Optional.ofNullable(dueMonth(today())).orElse(YearMonth.from(today()).toString());
+        out.put("month", month);
+        if (u == null) { out.put("sent", false); out.put("reason", "Could not identify the signed-in user."); return out; }
+        if (u.getFcmToken() == null || u.getFcmToken().isBlank()) {
+            out.put("sent", false); out.put("reason", "No phone registered for this login. Open the app on the phone and sign in first."); return out;
+        }
+        if (push == null || !push.isPushConfigured()) {
+            out.put("sent", false); out.put("reason", "This server cannot send pushes (no Firebase key). Expected on a local backend; try it on the live site."); return out;
+        }
+        sendReviewPush(u, month, signatures.findByMonth(month).size());
+        out.put("sent", true);
+        return out;
+    }
+
+    /** Partners' devices still to sign: users with a push token whose partner hasn't signed, one push per device. */
+    static List<User> reviewRecipients(List<User> all, java.util.function.Function<User, String> partnerOf, Set<String> signed) {
+        Set<String> tokens = new HashSet<>();
+        List<User> out = new ArrayList<>();
+        for (User u : all) {
+            String token = u.getFcmToken();
+            if (token == null || token.isBlank() || u.getRole() == Role.CUSTOMER) continue;
+            String p = partnerOf.apply(u);
+            if (p == null || signed.contains(p) || !tokens.add(token)) continue;
+            out.add(u);
+        }
+        return out;
+    }
+
     /** The partner this login belongs to (by username, e-mail or staff name), or null. */
     String partnerOf(String login) {
         if (login == null) return null;
@@ -104,7 +169,7 @@ public class MonthReviewService {
 
     /** What the app needs at each screen: is this login held on the review? */
     public Map<String, Object> due(String login) {
-        String month = on() ? dueMonth(LocalDate.now()) : null;
+        String month = on() ? dueMonth(today()) : null;
         String partner = partnerOf(login);
         boolean signed = month != null && partner != null && signatures.findByMonthAndPartner(month, partner).isPresent();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -131,7 +196,7 @@ public class MonthReviewService {
     /** The review sheet for a month. */
     public Map<String, Object> summary(String month, String login) {
         YearMonth ym = YearMonth.parse(month);
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
         LocalDate start = ym.atDay(1);
         LocalDate end = ym.atEndOfMonth().isBefore(today) ? ym.atEndOfMonth() : today;
 

@@ -24,6 +24,13 @@ public class MonthReviewController {
         return service.due(auth == null ? null : auth.getName());
     }
 
+    /** Sends the review reminder to the caller's own phone now, to check the push. */
+    @PostMapping("/reminders/test")
+    public ResponseEntity<Map<String, Object>> testPush(Authentication auth) {
+        Map<String, Object> r = service.testPush(auth == null ? null : auth.getName());
+        return Boolean.TRUE.equals(r.get("sent")) ? ResponseEntity.ok(r) : ResponseEntity.badRequest().body(r);
+    }
+
     /** Who has signed this month's review (light; for the Ledger button). */
     @GetMapping("/{month}/status")
     public Map<String, Object> status(@PathVariable String month) {

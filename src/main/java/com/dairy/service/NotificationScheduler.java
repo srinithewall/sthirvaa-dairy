@@ -39,6 +39,9 @@ public class NotificationScheduler {
     @Autowired
     private ChoreReminderService choreReminderService;
 
+    @Autowired
+    private MonthReviewService monthReviewService;
+
     // Check every minute at second 0
     @Scheduled(cron = "0 * * * * ?")
     public void runScheduler() {
@@ -74,6 +77,20 @@ public class NotificationScheduler {
      * Drives the staff reminder cadence. Runs every 15 minutes; the per-chore interval and the
      * daily cap decide whether anything is actually sent.
      */
+    /**
+     * Monthly review: 8 am, 1 pm and 6 pm, a push to each partner who hasn't acknowledged it yet
+     * (last two days of the month, until they sign).
+     */
+    @Scheduled(cron = "0 0 8,13,18 * * ?", zone = "Asia/Kolkata")
+    public void remindMonthlyReview() {
+        try {
+            int sent = monthReviewService.remindUnsigned(MonthReviewService.today());
+            if (sent > 0) logger.info("Monthly review reminder sent to {} device(s).", sent);
+        } catch (Exception ex) {
+            logger.error("Monthly review reminder failed", ex);
+        }
+    }
+
     @Scheduled(cron = "0 0/15 * * * ?", zone = "Asia/Kolkata")
     public void sweepChoreReminders() {
         try {

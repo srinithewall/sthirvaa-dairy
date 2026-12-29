@@ -24,18 +24,18 @@ export const KIND: Record<CoverKind, { label: string; Icon: React.ElementType }>
 /** Ring: green done, amber soon, red overdue, out of the whole herd. */
 function Ring({ done, soon, over, size = 64 }: { done: number; soon: number; over: number; size?: number }) {
   const total = Math.max(1, done + soon + over);
-  const r = size / 2 - 6, c = 2 * Math.PI * r;
+  const r = size / 2 - (size < 50 ? 4 : 6), c = 2 * Math.PI * r;
   let offset = 0;
   const seg = (n: number, color: string) => {
     const len = (n / total) * c;
-    const el = n > 0 ? <circle key={color} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={8}
+    const el = n > 0 ? <circle key={color} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={size < 50 ? 6 : 8}
       strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-offset} /> : null;
     offset += len;
     return el;
   };
   return (
     <svg width={size} height={size} className="-rotate-90 shrink-0">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e5e7eb" strokeWidth={8} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e5e7eb" strokeWidth={size < 50 ? 6 : 8} />
       {seg(done, STATE.DONE.hex)}{seg(soon, '#cbd5e1')}{seg(over, STATE.OVERDUE.hex)}
     </svg>
   );
@@ -62,7 +62,7 @@ export function SickBayMascot({ size = 44 }: { size?: number }) {
 }
 
 /**
- * Sick bay → herd health: a ring per routine (done out of the herd, amber
+ * Sick bay → herd health: two cards (rendered inside the stat grid), a ring per routine (done out of the herd, amber
  * soon, red overdue). Tap a ring to see who is due or missed.
  */
 export default function HerdCoverPanel({ rows, onOpen }: { rows: CoverRow[]; onOpen: (kind: CoverKind) => void }) {
@@ -74,30 +74,32 @@ export default function HerdCoverPanel({ rows, onOpen }: { rows: CoverRow[]; onO
   if (rows.length === 0) return null;
 
   return (
-    <div className="grid grid-cols-2 gap-3 mb-5">
+    <>
       {(['deworming', 'vaccination'] as const).map(k => {
         const d = count(k, 'DONE'), s = count(k, 'SOON'), o = count(k, 'OVERDUE');
         const K = KIND[k];
         return (
           <button key={k} onClick={() => onOpen(k)}
-            className="flex items-center gap-3 p-2.5 rounded-2xl border border-border-custom bg-white text-left hover:border-brand/50">
-            <div className="relative">
-              <Ring done={d} soon={s} over={o} size={56} />
-              <K.Icon size={18} className="absolute inset-0 m-auto text-text3" />
+            className="rounded-2xl p-3.5 bg-white border border-border-custom text-left hover:border-brand/50 min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-black uppercase text-text3 min-w-0">
+              <K.Icon size={13} className="shrink-0" /><span className="truncate">{K.label}</span>
             </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-black text-text3 uppercase flex items-center gap-1 truncate">
-                {K.label}{k === 'vaccination' && topVaccine && <span className="normal-case text-text3 font-bold">· {topVaccine}</span>}
+            <div className="flex items-center justify-between gap-2 mt-1">
+              <div className="min-w-0">
+                <div className="text-[26px] font-black tabular-nums leading-tight text-text">
+                  {d}<span className="text-text3 text-[15px]">/{rows.length}</span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px] font-black tabular-nums min-h-[16px]">
+                  {o > 0 && <span className="text-red-600 inline-flex items-center gap-0.5"><AlertTriangle size={11} />{o}</span>}
+                  {s > 0 && <span className="text-text3 inline-flex items-center gap-0.5"><Clock size={11} />{s}</span>}
+                  {k === 'vaccination' && topVaccine && <span className="text-text3 font-bold truncate">{topVaccine}</span>}
+                </div>
               </div>
-              <div className="text-[22px] font-black tabular-nums leading-tight">{d}<span className="text-text3 text-[14px]">/{rows.length}</span></div>
-              <div className="flex gap-1.5 text-[11px] font-black tabular-nums">
-                {s > 0 && <span className="text-text3 inline-flex items-center gap-0.5"><Clock size={11} />{s}</span>}
-                {o > 0 && <span className="text-red-600 inline-flex items-center gap-0.5"><AlertTriangle size={11} />{o}</span>}
-              </div>
+              <Ring done={d} soon={s} over={o} size={44} />
             </div>
           </button>
         );
       })}
-    </div>
+    </>
   );
 }

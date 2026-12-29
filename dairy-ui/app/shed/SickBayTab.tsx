@@ -54,29 +54,29 @@ export default function SickBayTab() {
   return (
     <div>
       <div className="flex items-center mb-3 gap-2">
-        <div className="flex items-center gap-2 mr-auto">
-          <SickBayMascot size={40} />
-          <h2 className="text-[19px] font-black text-text">Sick Bay</h2>
+        <div className="flex items-center gap-2 mr-auto min-w-0">
+          <SickBayMascot size={36} />
+          <h2 className="text-[18px] font-black text-text whitespace-nowrap">Sick Bay</h2>
         </div>
-        <button onClick={load} title="Refresh" className="p-2 rounded-lg border border-border-custom bg-white text-text3 hover:text-brand"><RefreshCw size={15} /></button>
-        <button onClick={() => setHistory({})}
-          className="flex items-center gap-1.5 py-2 px-3 rounded-lg border border-border-custom bg-white text-text2 font-black text-[12px] hover:text-brand">
-          <History size={15} /> History
+        <button onClick={load} title="Refresh" aria-label="Refresh"
+          className="h-9 w-9 shrink-0 grid place-items-center rounded-lg border border-border-custom bg-white text-text3 hover:text-brand"><RefreshCw size={15} /></button>
+        <button onClick={() => setHistory({})} title="History" aria-label="History"
+          className="h-9 shrink-0 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-lg border border-border-custom bg-white text-text2 font-black text-[12px] hover:text-brand">
+          <History size={15} /> <span className="hidden sm:inline">History</span>
         </button>
         <button onClick={() => setSheet({ view: null })}
-          className="bg-red-600 text-white flex items-center gap-1.5 py-2 px-3.5 rounded-lg font-black text-[12px] shadow-md active:scale-95">
+          className="h-9 shrink-0 bg-red-600 text-white flex items-center gap-1.5 px-3 rounded-lg font-black text-[12px] shadow-md active:scale-95 whitespace-nowrap">
           <Plus size={15} /> Sick animal
         </button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-5">
         {stat(<Stethoscope size={13} />, open?.length ?? '—', 'Under treatment')}
         {stat(<Milk size={13} />, holds.length, 'Milk on hold', holds.length > 0)}
         {stat(<CalendarClock size={13} />, rechecks, 'Rechecks due', rechecks > 0)}
         {stat(<BadgeIndianRupee size={13} />, rs(monthCost), 'This month')}
+        <HerdCoverPanel rows={cover} onOpen={kind => setHistory({ kind })} />
       </div>
-
-      <HerdCoverPanel rows={cover} onOpen={kind => setHistory({ kind })} />
 
       {/* Milk on hold: the faces to keep out of the can */}
       {holds.length > 0 && (

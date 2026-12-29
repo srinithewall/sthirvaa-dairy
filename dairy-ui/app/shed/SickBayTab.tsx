@@ -71,7 +71,7 @@ export default function SickBayTab() {
         {stat(<BadgeIndianRupee size={13} />, rs(monthCost), 'This month', 'bg-sky-100 text-sky-900')}
       </div>
 
-      <HerdCoverPanel rows={cover} onOpen={(r, kind) => setHistory({ kind, q: r.animalName?.trim() || r.tagNumber })} />
+      <HerdCoverPanel rows={cover} onOpen={kind => setHistory({ kind })} />
 
       {/* Milk on hold: the faces to keep out of the can */}
       {holds.length > 0 && (

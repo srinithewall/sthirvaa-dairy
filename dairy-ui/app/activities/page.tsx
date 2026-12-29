@@ -209,13 +209,13 @@ function ActivitiesPageInner() {
       <div className="max-w-5xl mx-auto">
         <h1 className="text-2xl font-bold text-text mb-4">Farm Chores</h1>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <ChoreButton icon={Repeat} title="Manage Routines" onClick={() => setActiveTab("ROUTINES")}
+            tone="bg-sky-50 text-sky-800 border-sky-200" value={templates.length} unit="routines"
+            note={`${templates.filter(t => (t.frequency || "").toUpperCase() === "DAILY").length} daily`} />
           <ChoreButton icon={ListChecks} title="Today's Checklist" onClick={() => setActiveTab("TODAY")}
             tone={overdueCount ? "bg-red-50 text-red-700 border-red-200" : pendingLogs.length ? "bg-amber-50 text-amber-800 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}
             value={pendingLogs.length} unit="to do"
             note={overdueCount ? `${overdueCount} late` : `${completedLogs.length} done`} />
-          <ChoreButton icon={Repeat} title="Manage Routines" onClick={() => setActiveTab("ROUTINES")}
-            tone="bg-sky-50 text-sky-800 border-sky-200" value={templates.length} unit="routines"
-            note={`${templates.filter(t => (t.frequency || "").toUpperCase() === "DAILY").length} daily`} />
           <ChoreButton icon={ClipboardCheck} title="Monthly review" onClick={() => openReview(review?.month)}
             tone={review?.allSigned ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-violet-50 text-violet-800 border-violet-200"}
             value={review ? `${review.signed}/${review.of}` : "–"} unit="signed"

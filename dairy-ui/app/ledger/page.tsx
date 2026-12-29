@@ -4,12 +4,16 @@ import React, { useEffect, useState, Suspense } from 'react';
 import AppLayout from '@/components/AppLayout';
 import api from '@/lib/api';
 import { useSearchParams } from 'next/navigation';
-import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell, BarChart3, StickyNote, Paperclip, Lock, Handshake } from 'lucide-react';
+import { Plus, History, X, FolderPlus, Edit2, Trash2, ChevronDown, Layers, Bell, BarChart3, StickyNote, Paperclip, Lock, Handshake, ClipboardCheck } from 'lucide-react';
 import { useNotification } from '@/components/NotificationContext';
 import Link from 'next/link';
 import ExpenseAttachmentsModal, { ATTACHMENT_ACCEPT, checkFiles, uploadExpenseAttachment } from '@/components/ExpenseAttachments';
+import { openReview } from '@/components/MonthReviewModal';
 import SettlementWindow, { shiftMonth, useMeetingDue, usePartnerSheet } from '@/components/ledger/PartnerAccounts';
 import ExpenseFeedFields, { EMPTY_FEED_INFO, FeedInfo, feedInfoOf, feedPayload, feedTypeLabel, isFeedCategory, unitLabel } from '@/components/ExpenseFeedFields';
+
+/** First month with a monthly review (MonthReviewService.FIRST_MONTH). */
+const REVIEW_FIRST_MONTH = '2026-12';
 
 interface Category {
   id: number;
@@ -292,6 +296,21 @@ function LedgerPage() {
   // The settlement window has its own month (‹ › in its header), so stepping through months leaves the list alone.
   const [settleMonth, setSettleMonth] = useState<string | null>(null);
   const wps = usePartnerSheet(showSettle ? settleMonth : null, history);
+  // From the monthly review: /ledger?settle=YYYY-MM opens that month's settlement window.
+  const settleParam = searchParams.get('settle');
+  useEffect(() => {
+    if (settleParam && /^\d{4}-\d{2}$/.test(settleParam)) { setSettleMonth(settleParam); setShowSettle(true); }
+  }, [settleParam]);
+  // Monthly review sign-off for the month the settlement button opens: the button before Settlement shows it.
+  const reviewOn = !!partnerMonth && partnerMonth >= REVIEW_FIRST_MONTH && ps.sheet?.features?.monthlyReview !== false;
+  const [review, setReview] = useState<{ signed: number; of: number; allSigned: boolean; partners: { partner: string; signed: boolean }[] } | null>(null);
+  useEffect(() => {
+    if (!reviewOn) { setReview(null); return; }
+    const load = () => api.get(`/review/${partnerMonth}/status`).then(r => setReview(r.data)).catch(() => setReview(null));
+    load();
+    window.addEventListener('review-signed', load);
+    return () => window.removeEventListener('review-signed', load);
+  }, [reviewOn, partnerMonth]);
   const sides = ps.sheet?.sides ?? {};
   const monthLocked = !!ps.sheet?.settled;
   const sideOf = (h: Transaction) => (h.type === 'EXPENSE' ? sides[String(h.id)] : undefined);
@@ -582,6 +601,14 @@ function LedgerPage() {
               INCOME
             </button>
           </div>
+          {segmentFilter !== 'POULTRY' && reviewOn && review && (
+            <button type="button" onClick={() => openReview(partnerMonth)} aria-label="Monthly review"
+              title={`Monthly review · ${review.partners.map(p => `${p.partner} ${p.signed ? '✓' : '…'}`).join(' · ')}`}
+              className={`absolute top-0 right-24 sm:relative sm:top-auto sm:right-auto h-11 px-2.5 rounded-xl border shadow-sm inline-flex items-center justify-center gap-1 text-[13px] font-black tabular-nums
+                ${review.allSigned ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-border-custom text-amber-700 hover:bg-surface2'}`}>
+              <ClipboardCheck size={17} /> {review.signed}/{review.of}
+            </button>
+          )}
           {segmentFilter !== 'POULTRY' && (
             <button type="button" onClick={() => { setSettleMonth(partnerMonth); setShowSettle(true); }} aria-label="Settlement" title={meetingDue ? `Monthly meeting · ${meetingDue}` : 'Settlement'}
               className="absolute top-0 right-12 sm:relative sm:top-auto sm:right-auto w-11 h-11 bg-white rounded-xl border border-border-custom shadow-sm inline-flex items-center justify-center text-brand hover:bg-surface2">

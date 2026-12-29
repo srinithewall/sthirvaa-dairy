@@ -3,9 +3,11 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AppLayout from "@/components/AppLayout";
+import { openReview } from "@/components/MonthReviewModal";
 import RoutineForm, { Routine } from "@/components/RoutineForm";
 import {
   Check, Plus, RefreshCw, Trash2, Pencil, ChevronRight, Lock, History, Clock, AlertTriangle,
+  ListChecks, Repeat, ClipboardCheck, X,
 } from "lucide-react";
 import api from "@/lib/api";
 import { useNotification } from '@/components/NotificationContext';
@@ -64,7 +66,9 @@ function ActivitiesPageInner() {
   const searchParams = useSearchParams();
   const highlightLogId = searchParams.get("logId");
 
-  const [activeTab, setActiveTab] = useState("TODAY");
+  // Which pop-up is open: the checklist, the routines, or none (the three buttons).
+  const [activeTab, setActiveTab] = useState<"TODAY" | "ROUTINES" | null>(
+    searchParams.get("tab") === "ROUTINES" ? "ROUTINES" : highlightLogId || searchParams.get("tab") === "TODAY" ? "TODAY" : null);
   const [logs, setLogs] = useState<any[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -88,10 +92,23 @@ function ActivitiesPageInner() {
     }
   }, []);
 
+  // Both lists load up front: the buttons show their counts.
   useEffect(() => {
-    if (activeTab === "TODAY") fetchTodayLogs();
-    else fetchTemplates();
+    if (activeTab === "ROUTINES") fetchTemplates();
+    else fetchTodayLogs();
   }, [activeTab]);
+  useEffect(() => { fetchTemplates(); fetchTodayLogs(); }, []);
+
+  // Monthly review button: sign-off and leg checks for the month that is due (else this month).
+  const [review, setReview] = useState<{ month: string; signed: number; of: number; allSigned: boolean } | null>(null);
+  useEffect(() => {
+    const load = () => api.get("/review/due")
+      .then(d => api.get(`/review/${d.data.month || new Date().toISOString().slice(0, 7)}/status`))
+      .then(s => setReview(s.data)).catch(() => setReview(null));
+    load();
+    window.addEventListener("review-signed", load);
+    return () => window.removeEventListener("review-signed", load);
+  }, []);
 
   const fetchTodayLogs = async () => {
     try {
@@ -189,24 +206,32 @@ function ActivitiesPageInner() {
 
   return (
     <AppLayout>
-      <div className="flex flex-col h-full max-w-lg mx-auto">
+      <div className="max-w-5xl mx-auto">
         <h1 className="text-2xl font-bold text-text mb-4">Farm Chores</h1>
-
-        <div className="flex bg-surface rounded-radius-custom p-1 mb-6 shadow-sm border border-border">
-          <button
-            onClick={() => setActiveTab("TODAY")}
-            className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${activeTab === "TODAY" ? "bg-white text-brand shadow-sm" : "text-text3 hover:text-text"}`}
-          >
-            Today&apos;s Checklist
-          </button>
-          <button
-            onClick={() => setActiveTab("ROUTINES")}
-            className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${activeTab === "ROUTINES" ? "bg-white text-brand shadow-sm" : "text-text3 hover:text-text"}`}
-          >
-            Manage Routines
-          </button>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <ChoreButton icon={ListChecks} title="Today's Checklist" onClick={() => setActiveTab("TODAY")}
+            tone={overdueCount ? "bg-red-50 text-red-700 border-red-200" : pendingLogs.length ? "bg-amber-50 text-amber-800 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}
+            value={pendingLogs.length} unit="to do"
+            note={overdueCount ? `${overdueCount} late` : `${completedLogs.length} done`} />
+          <ChoreButton icon={Repeat} title="Manage Routines" onClick={() => setActiveTab("ROUTINES")}
+            tone="bg-sky-50 text-sky-800 border-sky-200" value={templates.length} unit="routines"
+            note={`${templates.filter(t => (t.frequency || "").toUpperCase() === "DAILY").length} daily`} />
+          <ChoreButton icon={ClipboardCheck} title="Monthly review" onClick={() => openReview(review?.month)}
+            tone={review?.allSigned ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-violet-50 text-violet-800 border-violet-200"}
+            value={review ? `${review.signed}/${review.of}` : "–"} unit="signed"
+            note={review ? new Date(`${review.month}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : ""} />
         </div>
+      </div>
 
+      {activeTab && (
+        <div className="fixed inset-0 z-[2000] bg-black/50 flex sm:items-center sm:justify-center sm:p-4" onClick={() => setActiveTab(null)}>
+          <div className="bg-[#F0F4F1] w-full max-w-3xl h-[100dvh] sm:h-auto sm:max-h-[90vh] sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="shrink-0 flex items-center gap-2 px-4 py-3 bg-[#1b4332] text-white">
+              {activeTab === "TODAY" ? <ListChecks size={19} /> : <Repeat size={19} />}
+              <div className="font-black text-[17px] flex-1">{activeTab === "TODAY" ? "Today's Checklist" : "Manage Routines"}</div>
+              <button type="button" onClick={() => setActiveTab(null)} aria-label="Close" className="p-1 opacity-80 hover:opacity-100"><X size={20} /></button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4">
         {loading ? (
           <div className="flex items-center justify-center p-8 text-text3">
             <RefreshCw className="animate-spin w-5 h-5 mr-2" /> Loading...
@@ -417,7 +442,10 @@ function ActivitiesPageInner() {
             )}
           </>
         )}
-      </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showForm && (
         <RoutineForm
@@ -429,7 +457,7 @@ function ActivitiesPageInner() {
       )}
 
       {historyFor && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50">
+        <div className="fixed inset-0 z-[2050] flex items-end sm:items-center justify-center bg-black/50">
           <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-radius-custom shadow-xl max-h-[80vh] overflow-y-auto">
             <div className="flex items-center justify-between p-4 border-b border-border sticky top-0 bg-white">
               <div>
@@ -498,7 +526,7 @@ function ActivitiesPageInner() {
       )}
 
       {completingLog && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-[2060] flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white w-full max-w-sm rounded-xl shadow-xl p-5">
             <h2 className="font-bold text-lg text-text mb-1">Complete Task</h2>
             <p className="text-sm text-text3 mb-4">{completingLog.activityDetails?.title}</p>
@@ -563,6 +591,23 @@ function ActivitiesPageInner() {
         </div>
       )}
     </AppLayout>
+  );
+}
+
+/** One of the three Farm Chores buttons: a big number and what it counts; opens its pop-up. */
+function ChoreButton({ icon: Icon, title, value, unit, note, tone, onClick }: {
+  icon: React.ElementType; title: string; value: number | string; unit: string; note: string; tone: string; onClick: () => void;
+}) {
+  return (
+    <button type="button" onClick={onClick}
+      className={`text-left rounded-2xl border-2 p-4 sm:p-5 transition hover:shadow-md active:scale-[0.99] ${tone}`}>
+      <div className="flex items-center gap-2 text-[14px] font-black"><Icon size={18} /> {title}<ChevronRight size={16} className="ml-auto opacity-60" /></div>
+      <div className="mt-3 flex items-baseline gap-1.5">
+        <span className="text-[34px] font-black tabular-nums leading-none">{value}</span>
+        <span className="text-[13px] font-bold opacity-75">{unit}</span>
+      </div>
+      {note && <div className="mt-1 text-[12px] font-bold opacity-70">{note}</div>}
+    </button>
   );
 }
 

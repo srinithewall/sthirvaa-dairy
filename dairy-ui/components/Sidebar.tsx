@@ -36,12 +36,13 @@ const sidebarItems: SidebarSection[] = [
     { name: 'Milk Production', icon: Droplets, path: '/production', module: 'PRODUCTION' },
     { name: 'Feed Management', icon: Leaf, path: '/feeds', module: 'FEEDS' },
     { name: 'Monitor', icon: Cctv, path: '/shed', module: 'HERDS' },
-    { name: 'Farm Chores', icon: ClipboardList, path: '/activities', module: 'ACTIVITIES' }
+    { name: 'Farm Chores', icon: ClipboardList, path: '/activities', also: ['/review'], module: 'ACTIVITIES' }
   ]},
   { group: 'Business', items: [
     // Opens the shop's New Bill (used most); the Shop | Farm toggle switches to farm inventory.
     { name: 'Inventory', icon: Package, path: '/store/billing', also: ['/store', '/inventory'], module: 'INVENTORY' },
     { name: 'Ledger', icon: FileText, path: '/ledger', module: 'LEDGER' },
+    // The partners' monthly review (chores missed, sick bay, weights, leg checks, sign-off).
     { name: 'Bank Account', icon: Landmark, path: '/bank', module: 'BANK' },
     { name: 'Sales', icon: ShoppingCart, path: '/sales', module: 'SALES' }
   ]},
@@ -535,6 +536,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                     ['carryForward', 'Expenses carry forward'],
                     ['paySalary', 'Pay salary'],
                     ['monthlyMeeting', 'Monthly meeting lock'],
+                    ['monthlyReview', 'Monthly review sign-off'],
                   ] as const).map(([key, label]) => (
                     <label key={key} className="flex items-center gap-3 py-1.5 text-sm font-bold text-text cursor-pointer">
                       <input type="checkbox" checked={!!settleFeatures[key]}

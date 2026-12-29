@@ -154,7 +154,7 @@ export default function RoutineForm({ routine, isAdmin, onClose, onSaved }: Prop
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+    <div className="fixed inset-0 z-[2050] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
       <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-radius-custom shadow-xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between p-4 border-b border-border sticky top-0 bg-white z-10">
           <h2 className="font-semibold text-text">{isEdit ? "Edit routine" : "New routine"}</h2>

@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Ban, Check, ChevronLeft, ChevronRight, Link2, ListTree, Lock, Undo2, Unlock, Wallet, Wand2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, Check, ChevronLeft, ChevronRight, ClipboardCheck, Link2, ListTree, Lock, Undo2, Unlock, Wallet, Wand2, X } from 'lucide-react';
+import Link from 'next/link';
+import { openReview } from '@/components/MonthReviewModal';
 import api from '@/lib/api';
 
 /** The partner accounts for one month (see SettlementService): sides, carry-forwards, pay, meeting lock. */
@@ -25,7 +27,7 @@ export interface Sheet {
   recommendCarry?: number; carryable?: number; targetProfit?: number; monthOver?: boolean;
   /** The partner's own pay bills this month (what was actually paid against the share). */
   /** Settings → Settlement switches. */
-  features?: Partial<Record<'partnerShareLactation' | 'partnerShareHeifers' | 'carryForward' | 'paySalary' | 'monthlyMeeting', boolean>>;
+  features?: Partial<Record<'partnerShareLactation' | 'partnerShareHeifers' | 'carryForward' | 'paySalary' | 'monthlyMeeting' | 'monthlyReview', boolean>>;
   heifersShared?: boolean;
   partnerPaid?: number; paidToPartner?: { id: number; date: string | null; amount: number; description?: string | null }[];
 }
@@ -171,6 +173,12 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
             )}
           </>
         } />
+
+        {/* The partners' monthly review for this month: summary, leg checks, sign-off. */}
+        <button type="button" onClick={() => openReview(m)}
+          className="mx-4 mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-border-custom py-2 text-[13px] font-black text-brand hover:bg-surface2">
+          <ClipboardCheck size={15} /> Monthly review <ChevronRight size={14} />
+        </button>
 
         {/* Lactation (shared with the partner) | Heifers (the company's own) */}
         <div className="px-4 pt-3 pb-1">

@@ -6,10 +6,13 @@ import Sidebar from './Sidebar';
 import Navbar from './Navbar';
 import api from '@/lib/api';
 import ChoreBanner from './ChoreBanner';
+import MonthReviewModal from './MonthReviewModal';
 
 const BUSINESS_PATHS = ['/store', '/inventory', '/ledger', '/bank', '/sales'];
 /** The only screens a customer login uses; farm screens send them to their own milk page. */
 const CUSTOMER_PATHS = ['/my-milk', '/shop', '/checkout', '/orders', '/invoices'];
+/** While a partner's monthly review is unsigned it pops up over every screen except the sick bay it links to. */
+const REVIEW_FREE_PATHS = ['/shed'];
 
 export default function AppLayout({ children, headerAction, noPadding }: { children: React.ReactNode, headerAction?: React.ReactNode, noPadding?: boolean }) {
   const router = useRouter();
@@ -27,6 +30,27 @@ export default function AppLayout({ children, headerAction, noPadding }: { child
       }
     } catch { /* no saved user */ }
   }, [router, pathname]);
+
+  // The monthly review pop-up: opened by openReview() from any screen, and forced (no close) for a
+  // partner who hasn't signed it in the last two days of the month.
+  const [review, setReview] = React.useState<{ month: string | null; forced: boolean } | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => setReview({ month: (e as CustomEvent).detail?.month ?? null, forced: false });
+    window.addEventListener('open-review', open);
+    // An old /review link left the month here before coming to Farm Chores.
+    const asked = sessionStorage.getItem('open-review');
+    if (asked !== null) { sessionStorage.removeItem('open-review'); setReview({ month: asked || null, forced: false }); }
+    return () => window.removeEventListener('open-review', open);
+  }, []);
+  useEffect(() => {
+    if (!localStorage.getItem('token')) return;
+    if (REVIEW_FREE_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))) return;
+    let live = true;
+    api.get('/review/due').then((r) => {
+      if (live && r.data?.mustSign) setReview({ month: r.data.month, forced: true });
+    }).catch(() => { /* backend down: don't lock anyone out */ });
+    return () => { live = false; };
+  }, [pathname]);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -94,6 +118,7 @@ export default function AppLayout({ children, headerAction, noPadding }: { child
           {children}
         </main>
       </div>
+      {review && <MonthReviewModal key={`${review.month}-${review.forced}`} initialMonth={review.month} forced={review.forced} onClose={() => setReview(null)} />}
     </div>
   );
 }

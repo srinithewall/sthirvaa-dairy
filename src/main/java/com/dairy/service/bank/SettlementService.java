@@ -61,6 +61,7 @@ public class SettlementService {
         d.put("carryForward", true);           // carry bills between months
         d.put("paySalary", true);              // Pay button for the partner's share
         d.put("monthlyMeeting", true);         // monthly meeting tick that locks the month
+        d.put("monthlyReview", true);          // partners sign the monthly review before using the app
         FEATURE_DEFAULTS = Collections.unmodifiableMap(d);
     }
     private static final String FEATURE_KEY = "settlement.";

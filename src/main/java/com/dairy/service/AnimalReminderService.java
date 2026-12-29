@@ -32,8 +32,17 @@ public class AnimalReminderService {
     static final Map<String, Set<String>> DONE_BY_REMINDER = Map.of(
             "VACCINATION_DUE", Set.of("VACCINATION_DONE"),
             "DEWORMING_DUE", Set.of(DewormingSchedule.RECORDED_EVENT, DewormingSchedule.DONE_EVENT),
-            "PREGNANCY_CHECK_DUE", Set.of("PREGNANCY_CONFIRMED", "PREGNANCY_NEGATIVE"),
+            // A cow back in heat, inseminated again or calved no longer needs that PD: it failed (or is past).
+            "PREGNANCY_CHECK_DUE", Set.of("PREGNANCY_CONFIRMED", "PREGNANCY_NEGATIVE",
+                    "HEAT_OBSERVED", "SEMEN_GIVEN", "AI_DONE", "CALVING", "CALF_DELIVERED"),
             "AI_DUE", Set.of("SEMEN_GIVEN", "AI_DONE"));
+
+    /**
+     * Types an animal has only one of at a time: a later reminder of the same type replaces an older
+     * one (the next deworming was scheduled when the last dose was given, a new AI brings a new PD).
+     * Not vaccinations - two different vaccines can both be due.
+     */
+    static final Set<String> ONE_AT_A_TIME = Set.of("DEWORMING_DUE", "PREGNANCY_CHECK_DUE", "AI_DUE");
 
     /** Work recorded up to this many days before the reminder date still counts as doing it. */
     static final int EARLY_DAYS = 14;
@@ -115,13 +124,21 @@ public class AnimalReminderService {
         return getDue().size();
     }
 
-    /** True when the animal has the reminder's work recorded on or after a fortnight before its date. */
+    /**
+     * True when the animal has the reminder's work recorded on or after a fortnight before its date,
+     * or (deworming, PD, AI) a later reminder of the same type has replaced it.
+     */
     static boolean isHandled(HerdEvent reminder, List<HerdEvent> history) {
         Set<String> doneTypes = DONE_BY_REMINDER.get(reminder.getEventType());
         if (doneTypes == null || reminder.getEventDate() == null) return false;
         LocalDate from = reminder.getEventDate().minusDays(EARLY_DAYS);
+        boolean oneAtATime = ONE_AT_A_TIME.contains(reminder.getEventType());
         for (HerdEvent event : history) {
             if (event.getEventType() == null || event.getEventDate() == null) continue;
+            if (oneAtATime && reminder.getEventType().equalsIgnoreCase(event.getEventType())
+                    && event.getEventDate().isAfter(reminder.getEventDate())) {
+                return true; // replaced by a later reminder of the same type
+            }
             if (doneTypes.contains(event.getEventType().toUpperCase()) && !event.getEventDate().isBefore(from)) {
                 return true;
             }

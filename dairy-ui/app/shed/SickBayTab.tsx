@@ -41,10 +41,11 @@ export default function SickBayTab() {
   const rechecks = (open ?? []).filter(c => c.case.followUpDate && c.case.followUpDate <= today).length;
   // Cost this month: cases opened this month (vet fee + medicines).
   const monthCost = all.filter(c => c.case.openedDate.startsWith(month)).reduce((s, c) => s + c.totalCost, 0);
-  const stat = (icon: React.ReactNode, value: React.ReactNode, label: string, tone: string) => (
-    <div className={`rounded-2xl p-3.5 ${tone}`}>
-      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase opacity-80">{icon}{label}</div>
-      <div className="text-[26px] font-black tabular-nums leading-tight mt-1">{value}</div>
+  // Neutral cards; the number turns red only when something needs doing.
+  const stat = (icon: React.ReactNode, value: React.ReactNode, label: string, alert = false) => (
+    <div className="rounded-2xl p-3.5 bg-white border border-border-custom">
+      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase text-text3">{icon}{label}</div>
+      <div className={`text-[26px] font-black tabular-nums leading-tight mt-1 ${alert ? 'text-red-600' : 'text-text'}`}>{value}</div>
     </div>
   );
 
@@ -69,10 +70,10 @@ export default function SickBayTab() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-        {stat(<Stethoscope size={13} />, open?.length ?? '—', 'Under treatment', 'bg-amber-100 text-amber-900')}
-        {stat(<Milk size={13} />, holds.length, 'Milk on hold', holds.length ? 'bg-red-600 text-white' : 'bg-emerald-100 text-emerald-900')}
-        {stat(<CalendarClock size={13} />, rechecks, 'Rechecks due', rechecks ? 'bg-orange-100 text-orange-900' : 'bg-surface2 text-text')}
-        {stat(<BadgeIndianRupee size={13} />, rs(monthCost), 'This month', 'bg-sky-100 text-sky-900')}
+        {stat(<Stethoscope size={13} />, open?.length ?? '—', 'Under treatment')}
+        {stat(<Milk size={13} />, holds.length, 'Milk on hold', holds.length > 0)}
+        {stat(<CalendarClock size={13} />, rechecks, 'Rechecks due', rechecks > 0)}
+        {stat(<BadgeIndianRupee size={13} />, rs(monthCost), 'This month')}
       </div>
 
       <HerdCoverPanel rows={cover} onOpen={kind => setHistory({ kind })} />

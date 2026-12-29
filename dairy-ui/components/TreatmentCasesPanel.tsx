@@ -12,24 +12,24 @@ export function CaseCard({ v, onOpen, showAnimal }: { v: TreatmentCaseView; onOp
   const open = v.case.status === 'OPEN';
   const recheckDue = open && v.case.followUpDate && v.case.followUpDate <= isoDay();
   return (
-    <button onClick={onOpen} className={`w-full text-left rounded-2xl border bg-white overflow-hidden shadow-sm active:scale-[0.99] transition-all ${open ? 'border-amber-200' : 'border-slate-200'}`}>
+    <button onClick={onOpen} className={`w-full text-left rounded-2xl border bg-white overflow-hidden shadow-sm active:scale-[0.99] transition-all border-slate-200`}>
       <div className="flex items-center gap-3 px-3.5 py-3">
-        <div className={`w-11 h-11 rounded-xl grid place-items-center shrink-0 ${p.color}`}><p.icon size={20} /></div>
+        <div className="w-11 h-11 rounded-xl grid place-items-center shrink-0 bg-surface2 text-text2"><p.icon size={20} /></div>
         <div className="flex-1 min-w-0">
           <div className="font-black text-[14px] leading-tight truncate">
             {showAnimal ? (v.animalName || v.tagNumber) : v.problemLabel}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] font-black">
             {showAnimal && <span className="text-text2">{v.problemLabel}</span>}
-            <span className={`px-1.5 py-0.5 rounded ${OUTCOME[v.case.status].color}`}>
+            <span className={`px-1.5 py-0.5 rounded ${open ? 'bg-surface2 text-text2' : OUTCOME[v.case.status].color}`}>
               {open ? `Day ${v.dayNumber}` : `${OUTCOME[v.case.status].label} · ${dayMonth(v.case.closedDate)}`}
             </span>
             {v.doses.length > 0 && <span className="px-1.5 py-0.5 rounded bg-surface2 text-text2">💊 {v.doses.length}</span>}
-            {open && v.case.waitingVet && <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white">⏳ Technician</span>}
+            {open && v.case.waitingVet && <span className="px-1.5 py-0.5 rounded border border-slate-300 text-text2">⏳ Technician</span>}
             {v.case.photoUrl && <span className="px-1.5 py-0.5 rounded bg-surface2 text-text2">📷</span>}
             {v.milkHoldActive && <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-600 text-white"><Milk size={10} /> {dayMonth(v.milkHoldUntil)}</span>}
             {open && v.case.followUpDate && (
-              <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded ${recheckDue ? 'bg-amber-500 text-white' : 'bg-surface2 text-text2'}`}>
+              <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded ${recheckDue ? 'bg-red-50 text-red-600' : 'bg-surface2 text-text2'}`}>
                 <CalendarClock size={10} /> {dayMonth(v.case.followUpDate)}
               </span>
             )}

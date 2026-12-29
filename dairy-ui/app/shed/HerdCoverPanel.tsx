@@ -36,7 +36,7 @@ function Ring({ done, soon, over, size = 64 }: { done: number; soon: number; ove
   return (
     <svg width={size} height={size} className="-rotate-90 shrink-0">
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e5e7eb" strokeWidth={8} />
-      {seg(done, STATE.DONE.hex)}{seg(soon, STATE.SOON.hex)}{seg(over, STATE.OVERDUE.hex)}
+      {seg(done, STATE.DONE.hex)}{seg(soon, '#cbd5e1')}{seg(over, STATE.OVERDUE.hex)}
     </svg>
   );
 }
@@ -83,16 +83,16 @@ export default function HerdCoverPanel({ rows, onOpen }: { rows: CoverRow[]; onO
             className="flex items-center gap-3 p-2.5 rounded-2xl border border-border-custom bg-white text-left hover:border-brand/50">
             <div className="relative">
               <Ring done={d} soon={s} over={o} size={56} />
-              <K.Icon size={18} className="absolute inset-0 m-auto text-text2" />
+              <K.Icon size={18} className="absolute inset-0 m-auto text-text3" />
             </div>
             <div className="min-w-0">
               <div className="text-[11px] font-black text-text3 uppercase flex items-center gap-1 truncate">
-                {K.label}{k === 'vaccination' && topVaccine && <span className="px-1 rounded bg-teal-50 text-teal-700 normal-case">{topVaccine}</span>}
+                {K.label}{k === 'vaccination' && topVaccine && <span className="normal-case text-text3 font-bold">· {topVaccine}</span>}
               </div>
               <div className="text-[22px] font-black tabular-nums leading-tight">{d}<span className="text-text3 text-[14px]">/{rows.length}</span></div>
               <div className="flex gap-1.5 text-[11px] font-black tabular-nums">
-                {s > 0 && <span className="px-1.5 rounded bg-amber-100 text-amber-800 inline-flex items-center gap-0.5"><Clock size={11} />{s}</span>}
-                {o > 0 && <span className="px-1.5 rounded bg-red-100 text-red-700 inline-flex items-center gap-0.5"><AlertTriangle size={11} />{o}</span>}
+                {s > 0 && <span className="text-text3 inline-flex items-center gap-0.5"><Clock size={11} />{s}</span>}
+                {o > 0 && <span className="text-red-600 inline-flex items-center gap-0.5"><AlertTriangle size={11} />{o}</span>}
               </div>
             </div>
           </button>

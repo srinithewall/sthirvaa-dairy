@@ -274,4 +274,40 @@ public class HealthDueService {
         if (by != null && !by.isBlank()) details += " (by " + by + ")";
         return events.save(new HerdEvent(herdId, on, DewormingSchedule.DONE_EVENT, "Deworming done", details));
     }
+
+    /* ─── Herd cover: done / soon / overdue per animal ─── */
+
+    /** One routine for one animal: last dose, next due, tile colour, and for vaccines the name. */
+    public record Cover(LocalDate last, LocalDate next, String state, String name) {}
+
+    public record CoverRow(Long herdId, String tagNumber, String animalName, String imageUrl, String animalStatus,
+                           Cover deworming, Cover vaccination) {}
+
+    /** Every active cow / buffalo / goat with its deworming and vaccination state, worst first. */
+    public List<CoverRow> cover() {
+        LocalDate today = LocalDate.now(ZONE);
+        List<DewormingRoundRow> round = dewormingService.getRound();
+        if (round.isEmpty()) return List.of();
+        Map<Long, List<HerdEvent>> byHerd = new HashMap<>();
+        for (HerdEvent e : events.findByHerdIdInOrderByEventDateDesc(round.stream().map(DewormingRoundRow::herdId).toList())) {
+            byHerd.computeIfAbsent(e.getHerdId(), k -> new ArrayList<>()).add(e);
+        }
+        List<CoverRow> out = new ArrayList<>();
+        for (DewormingRoundRow r : round) {
+            // Never dewormed past the calf table: the schedule says "today", but it is a miss.
+            LocalDate dNext = r.lastDewormedDate() == null && r.dose() == 0 ? null : r.nextDueDate();
+            Cover dew = new Cover(r.lastDewormedDate(), r.nextDueDate(),
+                    HerdCover.state(r.lastDewormedDate(), dNext, today).name(), null);
+            HerdCover.Vaccination v = HerdCover.vaccination(byHerd.getOrDefault(r.herdId(), List.of()));
+            Cover vac = new Cover(v.last(), v.next(), HerdCover.state(v.last(), v.next(), today).name(), v.name());
+            out.add(new CoverRow(r.herdId(), r.tagNumber(), r.animalName(), r.imageUrl(), r.animalStatus(), dew, vac));
+        }
+        out.sort(Comparator.comparingInt((CoverRow c) -> -(rank(c.deworming()) + rank(c.vaccination())))
+                .thenComparing(c -> c.animalName() == null ? "" : c.animalName().trim()));
+        return out;
+    }
+
+    private static int rank(Cover c) {
+        return switch (c.state()) { case "OVERDUE" -> 2; case "SOON" -> 1; default -> 0; };
+    }
 }

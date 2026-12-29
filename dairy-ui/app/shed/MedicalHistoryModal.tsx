@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bug, History, Search, ShieldCheck, Stethoscope, X } from 'lucide-react';
+import { Bug, Check, History, Search, ShieldCheck, Stethoscope, X } from 'lucide-react';
+import { STATE, type CoverRow } from './HerdCoverPanel';
 import api, { formatImageUrl } from '@/lib/api';
 import { OUTCOME, PROBLEMS, problemOf, rs, dayMonth, type TreatmentCaseView } from '@/lib/treatments';
 
@@ -36,14 +37,15 @@ const eventWhat = (e: HerdEvent) => {
 };
 
 /** Monitor → Sick bay → History: every treatment, deworming and vaccination on the farm, newest first. */
-export default function MedicalHistoryModal({ cases, onClose, onOpenCase }: {
-  cases: TreatmentCaseView[]; onClose: () => void; onOpenCase: (v: TreatmentCaseView) => void;
+export default function MedicalHistoryModal({ cases, cover = [], initialKind, initialQuery, onClose, onOpenCase }: {
+  cases: TreatmentCaseView[]; cover?: CoverRow[]; initialKind?: 'deworming' | 'vaccination'; initialQuery?: string;
+  onClose: () => void; onOpenCase: (v: TreatmentCaseView) => void;
 }) {
   const [events, setEvents] = useState<HerdEvent[] | null>(null);
   const [herds, setHerds] = useState<Record<number, Herd>>({});
-  const [kind, setKind] = useState<Kind>('TREATMENT');
+  const [kind, setKind] = useState<Kind>(initialKind === 'deworming' ? 'DEWORMING' : initialKind === 'vaccination' ? 'VACCINATION' : 'TREATMENT');
   const [problem, setProblem] = useState<string | null>(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialQuery || '');
 
   useEffect(() => {
     api.get('/herds/events/all').then(r => setEvents(r.data ?? [])).catch(() => setEvents([]));
@@ -99,6 +101,12 @@ export default function MedicalHistoryModal({ cases, onClose, onOpenCase }: {
     .filter(r => !problem || r.problem === problem)
     .filter(r => !needle || r.name.toLowerCase().includes(needle) || (r.tag || '').toLowerCase().includes(needle));
   const cost = list.reduce((s, r) => s + (r.cost || 0), 0);
+  // Due or missed: animals whose next dose is soon or past, for deworming and vaccination.
+  const coverKey = kind === 'DEWORMING' ? 'deworming' : kind === 'VACCINATION' ? 'vaccination' : null;
+  const due = coverKey ? cover
+    .filter(c => c[coverKey].state !== 'DONE')
+    .filter(c => !needle || (c.animalName || '').toLowerCase().includes(needle) || (c.tagNumber || '').toLowerCase().includes(needle))
+    .sort((a, b) => (a[coverKey].state === 'OVERDUE' ? 0 : 1) - (b[coverKey].state === 'OVERDUE' ? 0 : 1)) : [];
 
   const byMonth: { month: string; rows: Row[] }[] = [];
   for (const r of list) {
@@ -152,9 +160,36 @@ export default function MedicalHistoryModal({ cases, onClose, onOpenCase }: {
         </div>
 
         <div className="overflow-y-auto p-4 pt-2">
+          {due.length > 0 && coverKey && (
+            <div className="mt-2">
+              <div className="flex items-center gap-2 text-[11px] font-black text-red-700 uppercase py-1.5">
+                <STATE.OVERDUE.Icon size={12} /> <span className="tabular-nums">{due.length}</span>
+              </div>
+              <div className="space-y-1.5">
+                {due.map(c => {
+                  const st = STATE[c[coverKey].state];
+                  const img = c.imageUrl ? formatImageUrl(c.imageUrl) : null;
+                  const name = c.animalName?.trim() || c.tagNumber || '#';
+                  return (
+                    <div key={`due${c.herdId}`} className="flex items-center gap-2.5 p-2 rounded-xl border-2 bg-white" style={{ borderColor: st.hex }}>
+                      <span className={`w-11 text-[11px] font-black tabular-nums shrink-0 ${st.text}`}>{c[coverKey].next ? dayMonth(c[coverKey].next) : '—'}</span>
+                      {img ? <img src={img} alt="" className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0" />
+                        : <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 grid place-items-center font-black text-[13px] shrink-0">{name[0]?.toUpperCase()}</div>}
+                      <div className="flex-1 min-w-0 font-bold text-[13px] truncate">{name}</div>
+                      <span className="text-[10px] text-text3 tabular-nums whitespace-nowrap">{c[coverKey].last ? `✓ ${dayMonth(c[coverKey].last)}` : '✗'}</span>
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-black text-white whitespace-nowrap inline-flex items-center gap-1 ${st.bg}`}>
+                        <st.Icon size={11} /> {c[coverKey].state === 'OVERDUE' ? 'Missed' : 'Due'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {events === null && kind !== 'TREATMENT' ? (
             <div className="py-8 text-center text-text3 text-sm">Loading…</div>
-          ) : list.length === 0 ? (
+          ) : list.length === 0 && due.length === 0 ? (
             <div className="py-8 text-center text-text3 text-sm font-bold">0</div>
           ) : byMonth.map(g => (
             <div key={g.month} className="mt-2">
@@ -182,6 +217,11 @@ export default function MedicalHistoryModal({ cases, onClose, onOpenCase }: {
                         </div>
                       </div>
                       {out && <span className={`px-1.5 py-0.5 rounded text-[10px] font-black whitespace-nowrap ${out.color}`}>{out.label}</span>}
+                      {r.kind !== 'TREATMENT' && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-black whitespace-nowrap inline-flex items-center gap-1 bg-emerald-100 text-emerald-800">
+                          <Check size={11} strokeWidth={3} /> Done
+                        </span>
+                      )}
                       {r.cost ? <span className="text-[12px] font-black tabular-nums w-14 text-right">{rs(r.cost)}</span> : null}
                     </button>
                   );

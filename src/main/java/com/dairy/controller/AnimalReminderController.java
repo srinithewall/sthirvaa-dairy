@@ -52,6 +52,12 @@ public class AnimalReminderController {
         return healthDue.vetDue();
     }
 
+    /** Sick bay: every animal's deworming and vaccination as done / soon / overdue. */
+    @GetMapping("/cover")
+    public List<HealthDueService.CoverRow> cover() {
+        return healthDue.cover();
+    }
+
     public record DoseBody(Long herdId, String drug, Double amount, LocalDate date) {}
 
     /** The vet records the dose given; saved as the usual DEWORMED event. */

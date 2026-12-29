@@ -8,6 +8,7 @@ import TreatmentCaseSheet from '@/components/TreatmentCaseSheet';
 import { CaseCard } from '@/components/TreatmentCasesPanel';
 import { rs, dayMonth, isoDay, type TreatmentCaseView, type MilkHold } from '@/lib/treatments';
 import MedicalHistoryModal from './MedicalHistoryModal';
+import HerdCoverPanel, { type CoverRow, type CoverKind } from './HerdCoverPanel';
 
 /**
  * Monitor -> Sick bay: every open treatment case on the farm, whose milk is on hold, rechecks due,
@@ -20,7 +21,8 @@ export default function SickBayTab() {
   const [holds, setHolds] = useState<MilkHold[]>([]);
   const [tab, setTab] = useState<'open' | 'closed'>('open');
   const [sheet, setSheet] = useState<{ view: TreatmentCaseView | null } | null>(null);
-  const [history, setHistory] = useState(false);
+  const [history, setHistory] = useState<{ kind?: CoverKind; q?: string } | null>(null);
+  const [cover, setCover] = useState<CoverRow[]>([]);
 
   const load = useCallback(() => {
     api.get('/herds/treatments?status=ALL').then(r => {
@@ -29,6 +31,7 @@ export default function SickBayTab() {
       setClosed(all.filter(c => c.case.status !== 'OPEN'));
     }).catch(() => { setOpen([]); setClosed([]); });
     api.get('/herds/treatments/withdrawals').then(r => setHolds(r.data ?? [])).catch(() => setHolds([]));
+    api.get('/herds/reminders/cover').then(r => setCover(r.data ?? [])).catch(() => setCover([]));
   }, []);
   useEffect(load, [load]);
 
@@ -51,7 +54,7 @@ export default function SickBayTab() {
     <div>
       <div className="flex items-center justify-end mb-3 gap-2">
         <button onClick={load} title="Refresh" className="p-2 rounded-lg border border-border-custom bg-white text-text3 hover:text-brand"><RefreshCw size={15} /></button>
-        <button onClick={() => setHistory(true)}
+        <button onClick={() => setHistory({})}
           className="flex items-center gap-1.5 py-2 px-3 rounded-lg border border-border-custom bg-white text-text2 font-black text-[12px] hover:text-brand">
           <History size={15} /> History
         </button>
@@ -67,6 +70,8 @@ export default function SickBayTab() {
         {stat(<CalendarClock size={13} />, rechecks, 'Rechecks due', rechecks ? 'bg-orange-100 text-orange-900' : 'bg-surface2 text-text')}
         {stat(<BadgeIndianRupee size={13} />, rs(monthCost), 'This month', 'bg-sky-100 text-sky-900')}
       </div>
+
+      <HerdCoverPanel rows={cover} onOpen={(r, kind) => setHistory({ kind, q: r.animalName?.trim() || r.tagNumber })} />
 
       {/* Milk on hold: the faces to keep out of the can */}
       {holds.length > 0 && (
@@ -107,8 +112,9 @@ export default function SickBayTab() {
       </div>
 
       {history && (
-        <MedicalHistoryModal cases={all} onClose={() => setHistory(false)}
-          onOpenCase={v => { setHistory(false); setSheet({ view: v }); }} />
+        <MedicalHistoryModal cases={all} cover={cover} initialKind={history.kind} initialQuery={history.q}
+          onClose={() => setHistory(null)}
+          onOpenCase={v => { setHistory(null); setSheet({ view: v }); }} />
       )}
 
       {sheet && (

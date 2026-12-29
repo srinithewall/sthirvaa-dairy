@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import AppLayout from "@/components/AppLayout";
 import api, { formatImageUrl } from "@/lib/api";
 import { useNotification } from "@/components/NotificationContext";
@@ -21,13 +22,13 @@ interface ReminderRow {
   daysOverdue: number;
 }
 
-// One icon and colour per type; the chips use the same.
+// One icon and colour per type; `on` is the selected chip's fill, set inline so it never depends on a generated class.
 const TYPE: Record<string, { Icon: React.ElementType; cls: string; on: string; label: string }> = {
-  DEWORMING_DUE: { Icon: Bug, cls: "bg-orange-50 text-orange-700 border-orange-200", on: "bg-orange-600 text-white border-orange-600", label: "Deworming" },
-  VACCINATION_DUE: { Icon: ShieldCheck, cls: "bg-teal-50 text-teal-700 border-teal-200", on: "bg-teal-600 text-white border-teal-600", label: "Vaccination" },
-  PREGNANCY_CHECK_DUE: { Icon: Microscope, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", on: "bg-indigo-600 text-white border-indigo-600", label: "PD check" },
-  AI_DUE: { Icon: Syringe, cls: "bg-violet-50 text-violet-700 border-violet-200", on: "bg-violet-600 text-white border-violet-600", label: "AI" },
-  TREATMENT_RECHECK: { Icon: Stethoscope, cls: "bg-red-50 text-red-700 border-red-200", on: "bg-red-600 text-white border-red-600", label: "Recheck" },
+  DEWORMING_DUE: { Icon: Bug, cls: "bg-orange-50 text-orange-700 border-orange-200", on: "#ea580c", label: "Deworming" },
+  VACCINATION_DUE: { Icon: ShieldCheck, cls: "bg-teal-50 text-teal-700 border-teal-200", on: "#0d9488", label: "Vaccination" },
+  PREGNANCY_CHECK_DUE: { Icon: Microscope, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", on: "#4f46e5", label: "PD check" },
+  AI_DUE: { Icon: Syringe, cls: "bg-violet-50 text-violet-700 border-violet-200", on: "#7c3aed", label: "AI" },
+  TREATMENT_RECHECK: { Icon: Stethoscope, cls: "bg-red-50 text-red-700 border-red-200", on: "#dc2626", label: "Recheck" },
 };
 
 const fmt = (iso: string) =>
@@ -81,16 +82,18 @@ export default function HealthDuePage() {
 
         {counts.length > 0 && (
           <div className="flex gap-2 mt-3 overflow-x-auto pb-1 -mx-1 px-1">
-            <button onClick={() => setType(null)}
-              className={`shrink-0 px-3 py-1.5 rounded-full border text-xs font-black ${!type ? "bg-brand text-white border-brand" : "bg-white border-border text-text2"}`}>
+            <button onClick={() => setType(null)} aria-pressed={!type}
+              style={!type ? { backgroundColor: "#2D6A4F", borderColor: "#2D6A4F", color: "#ffffff" } : undefined}
+              className={`shrink-0 px-3 py-1.5 rounded-full border text-xs font-black ${!type ? "" : "bg-white border-border text-text2"}`}>
               All {all.length}
             </button>
             {counts.map(({ k, n }) => {
               const t = TYPE[k];
               const on = type === k;
               return (
-                <button key={k} onClick={() => setType(on ? null : k)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-black ${on ? t.on : t.cls}`}>
+                <button key={k} onClick={() => setType(on ? null : k)} aria-pressed={on}
+                  style={on ? { backgroundColor: t.on, borderColor: t.on, color: "#ffffff" } : undefined}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-black ${on ? "" : t.cls}`}>
                   <t.Icon size={14} /> {t.label} <span className="tabular-nums opacity-80">{n}</span>
                 </button>
               );
@@ -150,6 +153,13 @@ function AnimalSheet({ r, onClose, onDone, onOpenAnimal }: { r: ReminderRow; onC
     api.get("/herds/reminders/dewormer", { params: { herdId: r.herdId } }).then(res => setAdvice(res.data)).catch(() => {});
   }, [deworm, r.herdId]);
 
+  // Escape closes it too.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const give = async () => {
     if (!advice) return;
     setSaving(true);
@@ -162,8 +172,9 @@ function AnimalSheet({ r, onClose, onDone, onOpenAnimal }: { r: ReminderRow; onC
     } finally { setSaving(false); }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
+  // On document.body, above the header and sidebar, so a tap anywhere outside the card closes it.
+  return createPortal(
+    <div className="fixed inset-0 z-[3000] bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 space-y-3 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-3">
           <Avatar r={r} size="w-12 h-12" />
@@ -192,6 +203,7 @@ function AnimalSheet({ r, onClose, onDone, onOpenAnimal }: { r: ReminderRow; onC
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

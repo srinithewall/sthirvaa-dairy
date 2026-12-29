@@ -2,7 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bug, Check, History, Search, ShieldCheck, Stethoscope, X } from 'lucide-react';
+import { Bug, Check, ChevronDown, ChevronUp, ExternalLink, History, Loader2, Search, ShieldCheck, Stethoscope, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useNotification } from '@/components/NotificationContext';
+import { AdviceCard, type Advice } from '@/components/DewormerAdvice';
 import { STATE, type CoverRow } from './HerdCoverPanel';
 import api, { formatImageUrl } from '@/lib/api';
 import { OUTCOME, PROBLEMS, problemOf, rs, dayMonth, type TreatmentCaseView } from '@/lib/treatments';
@@ -37,9 +40,9 @@ const eventWhat = (e: HerdEvent) => {
 };
 
 /** Monitor → Sick bay → History: every treatment, deworming and vaccination on the farm, newest first. */
-export default function MedicalHistoryModal({ cases, cover = [], initialKind, initialQuery, onClose, onOpenCase }: {
+export default function MedicalHistoryModal({ cases, cover = [], initialKind, initialQuery, onClose, onOpenCase, onChanged }: {
   cases: TreatmentCaseView[]; cover?: CoverRow[]; initialKind?: 'deworming' | 'vaccination'; initialQuery?: string;
-  onClose: () => void; onOpenCase: (v: TreatmentCaseView) => void;
+  onClose: () => void; onOpenCase: (v: TreatmentCaseView) => void; onChanged?: () => void;
 }) {
   const [events, setEvents] = useState<HerdEvent[] | null>(null);
   const [herds, setHerds] = useState<Record<number, Herd>>({});
@@ -47,8 +50,12 @@ export default function MedicalHistoryModal({ cases, cover = [], initialKind, in
   const [problem, setProblem] = useState<string | null>(null);
   const [q, setQ] = useState(initialQuery || '');
 
+  const loadEvents = () => api.get('/herds/events/all').then(r => setEvents(r.data ?? [])).catch(() => setEvents([]));
+  /** After a dose is recorded: new history row here, new ring counts on the screen behind. */
+  const refresh = () => { loadEvents(); onChanged?.(); };
+
   useEffect(() => {
-    api.get('/herds/events/all').then(r => setEvents(r.data ?? [])).catch(() => setEvents([]));
+    loadEvents();
     api.get('/herds').then(r => {
       const m: Record<number, Herd> = {};
       const list: Herd[] = Array.isArray(r.data) ? r.data : (r.data?.herds ?? []);
@@ -166,23 +173,7 @@ export default function MedicalHistoryModal({ cases, cover = [], initialKind, in
                 <STATE.OVERDUE.Icon size={12} /> <span className="tabular-nums">{due.length}</span>
               </div>
               <div className="space-y-1.5">
-                {due.map(c => {
-                  const st = STATE[c[coverKey].state];
-                  const img = c.imageUrl ? formatImageUrl(c.imageUrl) : null;
-                  const name = c.animalName?.trim() || c.tagNumber || '#';
-                  return (
-                    <div key={`due${c.herdId}`} className="flex items-center gap-2.5 p-2 rounded-xl border-2 bg-white" style={{ borderColor: st.hex }}>
-                      <span className={`w-11 text-[11px] font-black tabular-nums shrink-0 ${st.text}`}>{c[coverKey].next ? dayMonth(c[coverKey].next) : '—'}</span>
-                      {img ? <img src={img} alt="" className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0" />
-                        : <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 grid place-items-center font-black text-[13px] shrink-0">{name[0]?.toUpperCase()}</div>}
-                      <div className="flex-1 min-w-0 font-bold text-[13px] truncate">{name}</div>
-                      <span className="text-[10px] text-text3 tabular-nums whitespace-nowrap">{c[coverKey].last ? `✓ ${dayMonth(c[coverKey].last)}` : '✗'}</span>
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-black text-white whitespace-nowrap inline-flex items-center gap-1 ${st.bg}`}>
-                        <st.Icon size={11} /> {c[coverKey].state === 'OVERDUE' ? 'Missed' : 'Due'}
-                      </span>
-                    </div>
-                  );
-                })}
+                {due.map(c => <DueRow key={`due${c.herdId}`} c={c} kind={coverKey} onDone={refresh} />)}
               </div>
             </div>
           )}
@@ -233,5 +224,76 @@ export default function MedicalHistoryModal({ cases, cover = [], initialKind, in
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** A due or missed animal: tap to open the dose to give, record it, or go to the animal. */
+function DueRow({ c, kind, onDone }: { c: CoverRow; kind: 'deworming' | 'vaccination'; onDone: () => void }) {
+  const router = useRouter();
+  const { showToast } = useNotification();
+  const [open, setOpen] = useState(false);
+  const [advice, setAdvice] = useState<Advice | null>(null);
+  const [saving, setSaving] = useState(false);
+  const cov = c[kind];
+  const st = STATE[cov.state];
+  const img = c.imageUrl ? formatImageUrl(c.imageUrl) : null;
+  const name = c.animalName?.trim() || c.tagNumber || '#';
+
+  useEffect(() => {
+    if (!open || kind !== 'deworming' || advice) return;
+    api.get('/herds/reminders/dewormer', { params: { herdId: c.herdId } }).then(r => setAdvice(r.data)).catch(() => {});
+  }, [open, kind, advice, c.herdId]);
+
+  const record = async () => {
+    setSaving(true);
+    try {
+      if (kind === 'deworming') {
+        if (!advice) return;
+        await api.post('/herds/reminders/deworming/dose', { herdId: c.herdId, drug: advice.drug, amount: advice.amount });
+        showToast(`${name}: ${advice.doseText}`);
+      } else {
+        const d = new Date();
+        const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        await api.post(`/herds/${c.herdId}/events`, { eventDate: today, eventType: 'VACCINATION_DONE', title: `${cov.name || 'Routine'} Vaccination Done` });
+        showToast(`${name}: vaccinated`);
+      }
+      onDone();
+    } catch (e: any) {
+      showToast(e.response?.data?.message || 'Could not save', 'error');
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <div className="rounded-xl border-2 bg-white overflow-hidden" style={{ borderColor: st.hex }}>
+      <button onClick={() => setOpen(o => !o)} className="w-full flex items-center gap-2.5 p-2 text-left">
+        <span className={`w-11 text-[11px] font-black tabular-nums shrink-0 ${st.text}`}>{cov.next ? dayMonth(cov.next) : '—'}</span>
+        {img ? <img src={img} alt="" className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0" />
+          : <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 grid place-items-center font-black text-[13px] shrink-0">{name[0]?.toUpperCase()}</div>}
+        <div className="flex-1 min-w-0 font-bold text-[13px] truncate">{name}</div>
+        <span className="text-[10px] text-text3 tabular-nums whitespace-nowrap">{cov.last ? `✓ ${dayMonth(cov.last)}` : '✗'}</span>
+        <span className={`px-1.5 py-0.5 rounded text-[10px] font-black text-white whitespace-nowrap inline-flex items-center gap-1 ${st.bg}`}>
+          <st.Icon size={11} /> {cov.state === 'OVERDUE' ? 'Missed' : 'Due'}
+        </span>
+        {open ? <ChevronUp size={15} className="text-text3 shrink-0" /> : <ChevronDown size={15} className="text-text3 shrink-0" />}
+      </button>
+
+      {open && (
+        <div className="px-2 pb-2 space-y-2">
+          {kind === 'deworming' && (advice ? <AdviceCard a={advice} /> :
+            <div className="flex justify-center p-2 text-text3"><Loader2 size={15} className="animate-spin" /></div>)}
+          <div className="flex gap-2">
+            <button onClick={() => router.push(`/herds?herdId=${c.herdId}&tab=health`)}
+              className="flex-1 flex items-center justify-center gap-1.5 h-9 rounded-lg border border-border-custom text-[12px] font-black text-text2">
+              <ExternalLink size={14} /> Animal
+            </button>
+            <button onClick={record} disabled={saving || (kind === 'deworming' && !advice)}
+              className="flex-[2] flex items-center justify-center gap-1.5 h-9 rounded-lg bg-brand text-white text-[12px] font-black disabled:opacity-50">
+              {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} strokeWidth={3} />}
+              {kind === 'deworming' ? (advice ? `Dewormed · ${advice.doseText}` : 'Dewormed') : 'Vaccinated today'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

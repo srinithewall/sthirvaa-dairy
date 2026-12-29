@@ -118,7 +118,7 @@ export default function SickBayTab() {
 
       {history && (
         <MedicalHistoryModal cases={all} cover={cover} initialKind={history.kind} initialQuery={history.q}
-          onClose={() => setHistory(null)}
+          onClose={() => setHistory(null)} onChanged={load}
           onOpenCase={v => { setHistory(null); setSheet({ view: v }); }} />
       )}
 

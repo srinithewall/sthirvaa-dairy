@@ -3,10 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import api, { formatImageUrl } from '@/lib/api';
-import { Plus, Milk, Stethoscope, CalendarClock, BadgeIndianRupee, RefreshCw } from 'lucide-react';
+import { Plus, Milk, Stethoscope, CalendarClock, BadgeIndianRupee, RefreshCw, History } from 'lucide-react';
 import TreatmentCaseSheet from '@/components/TreatmentCaseSheet';
 import { CaseCard } from '@/components/TreatmentCasesPanel';
-import { PROBLEMS, rs, dayMonth, isoDay, type TreatmentCaseView, type MilkHold } from '@/lib/treatments';
+import { rs, dayMonth, isoDay, type TreatmentCaseView, type MilkHold } from '@/lib/treatments';
+import MedicalHistoryModal from './MedicalHistoryModal';
 
 /**
  * Monitor -> Sick bay: every open treatment case on the farm, whose milk is on hold, rechecks due,
@@ -19,6 +20,7 @@ export default function SickBayTab() {
   const [holds, setHolds] = useState<MilkHold[]>([]);
   const [tab, setTab] = useState<'open' | 'closed'>('open');
   const [sheet, setSheet] = useState<{ view: TreatmentCaseView | null } | null>(null);
+  const [history, setHistory] = useState(false);
 
   const load = useCallback(() => {
     api.get('/herds/treatments?status=ALL').then(r => {
@@ -36,12 +38,6 @@ export default function SickBayTab() {
   const rechecks = (open ?? []).filter(c => c.case.followUpDate && c.case.followUpDate <= today).length;
   // Cost this month: cases opened this month (vet fee + medicines).
   const monthCost = all.filter(c => c.case.openedDate.startsWith(month)).reduce((s, c) => s + c.totalCost, 0);
-  // Which problems keep coming back (last 12 months), as bars.
-  const yearAgo = `${+today.slice(0, 4) - 1}${today.slice(4)}`;
-  const byProblem = PROBLEMS.map(p => ({ p, n: all.filter(c => c.case.problem === p.key && c.case.openedDate >= yearAgo).length }))
-    .filter(x => x.n > 0).sort((a, b) => b.n - a.n);
-  const maxN = Math.max(1, ...byProblem.map(x => x.n));
-
   const stat = (icon: React.ReactNode, value: React.ReactNode, label: string, tone: string) => (
     <div className={`rounded-2xl p-3.5 ${tone}`}>
       <div className="flex items-center gap-1.5 text-[11px] font-black uppercase opacity-80">{icon}{label}</div>
@@ -55,6 +51,10 @@ export default function SickBayTab() {
     <div>
       <div className="flex items-center justify-end mb-3 gap-2">
         <button onClick={load} title="Refresh" className="p-2 rounded-lg border border-border-custom bg-white text-text3 hover:text-brand"><RefreshCw size={15} /></button>
+        <button onClick={() => setHistory(true)}
+          className="flex items-center gap-1.5 py-2 px-3 rounded-lg border border-border-custom bg-white text-text2 font-black text-[12px] hover:text-brand">
+          <History size={15} /> History
+        </button>
         <button onClick={() => setSheet({ view: null })}
           className="bg-red-600 text-white flex items-center gap-1.5 py-2 px-3.5 rounded-lg font-black text-[12px] shadow-md active:scale-95">
           <Plus size={15} /> Sick animal
@@ -87,46 +87,29 @@ export default function SickBayTab() {
         </div>
       )}
 
-      <div className="grid md:grid-cols-[1fr_280px] gap-5 items-start">
-        <div>
-          <div className="flex gap-2 mb-3">
-            {(['open', 'closed'] as const).map(t => (
-              <button key={t} onClick={() => setTab(t)}
-                className={`px-3 py-1.5 rounded-lg text-[12px] font-black ${tab === t ? 'bg-brand text-white' : 'bg-white border border-border-custom text-text2'}`}>
-                {t === 'open' ? `Open ${open?.length ?? ''}` : `Closed ${closed?.length ?? ''}`}
-              </button>
-            ))}
-          </div>
-          <div className="grid sm:grid-cols-2 gap-2.5">
-            {list?.map(v => <CaseCard key={v.case.id} v={v} showAnimal onOpen={() => setSheet({ view: v })} />)}
-          </div>
-          {list && list.length === 0 && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 py-10 text-center text-emerald-700 font-black text-[14px]">
-              {tab === 'open' ? '✓ No sick animals' : 'No closed cases yet'}
-            </div>
-          )}
+      <div>
+        <div className="flex gap-2 mb-3">
+          {(['open', 'closed'] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)}
+              className={`px-3 py-1.5 rounded-lg text-[12px] font-black ${tab === t ? 'bg-brand text-white' : 'bg-white border border-border-custom text-text2'}`}>
+              {t === 'open' ? `Open ${open?.length ?? ''}` : `Closed ${closed?.length ?? ''}`}
+            </button>
+          ))}
         </div>
-
-        {byProblem.length > 0 && (
-          <div className="rounded-2xl border border-border-custom bg-white p-3.5">
-            <div className="text-[11px] font-black text-text3 uppercase mb-2.5">Last 12 months</div>
-            <div className="space-y-2">
-              {byProblem.map(({ p, n }) => (
-                <div key={p.key} className="flex items-center gap-2">
-                  <div className={`w-7 h-7 rounded-lg grid place-items-center shrink-0 ${p.color}`}><p.icon size={14} /></div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[11px] font-black leading-tight">{p.label}</div>
-                    <div className="h-2 rounded-full bg-surface2 mt-1 overflow-hidden">
-                      <div className="h-full bg-red-400 rounded-full" style={{ width: `${(n / maxN) * 100}%` }} />
-                    </div>
-                  </div>
-                  <span className="text-[13px] font-black tabular-nums w-6 text-right">{n}</span>
-                </div>
-              ))}
-            </div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          {list?.map(v => <CaseCard key={v.case.id} v={v} showAnimal onOpen={() => setSheet({ view: v })} />)}
+        </div>
+        {list && list.length === 0 && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 py-10 text-center text-emerald-700 font-black text-[14px]">
+            {tab === 'open' ? '✓ No sick animals' : 'No closed cases yet'}
           </div>
         )}
       </div>
+
+      {history && (
+        <MedicalHistoryModal cases={all} onClose={() => setHistory(false)}
+          onOpenCase={v => { setHistory(false); setSheet({ view: v }); }} />
+      )}
 
       {sheet && (
         <TreatmentCaseSheet initial={sheet.view} onClose={() => { setSheet(null); load(); }} onChanged={() => load()} />

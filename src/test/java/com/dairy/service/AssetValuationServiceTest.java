@@ -29,6 +29,7 @@ class AssetValuationServiceTest {
     @Mock private HerdEventRepository eventRepository;
     @Mock private BreedRepository breedRepository;
     @Mock private MilkRecordRepository milkRecordRepository;
+    @Mock private MilkProjectionService projectionService;
 
     @InjectMocks
     private AssetValuationService service;
@@ -61,6 +62,8 @@ class AssetValuationServiceTest {
         when(herdService.getAllHerds()).thenReturn(List.of(herd));
         lenient().when(eventRepository.findByHerdIdInOrderByEventDateDesc(anyCollection())).thenReturn(List.of(events));
         when(breedRepository.findAll()).thenReturn(List.of());
+        // Paid the reference rate, so built-in prices are used as they are
+        lenient().when(projectionService.paidPricePerLitre()).thenReturn(AssetValuationService.REFERENCE_MILK_RATE);
         service.withValues(List.of(asset));
         return asset;
     }
@@ -227,5 +230,55 @@ class AssetValuationServiceTest {
         assertThat(a.getSuggestedValue()).isNull();
         assertThat(a.getValuationWarning()).contains("NO-SUCH-TAG");
         assertThat(a.getEffectiveMarketValue()).isEqualTo(76500.0);
+    }
+
+    @Test
+    void autoBaseFollowsThePaidMilkRate() {
+        when(projectionService.paidPricePerLitre()).thenReturn(46.0);
+        // Jersey Cross: 60,000 x 46/42 = 65,714 -> 65,500
+        assertThat(service.autoBasePrice("Jersey Cross")).isEqualTo(65500);
+        assertThat(service.market(today).note()).isEqualTo("auto: milk ₹46/L");
+    }
+
+    @Test
+    void autoBaseIsClampedAgainstJunkRates() {
+        when(projectionService.paidPricePerLitre()).thenReturn(200.0);
+        assertThat(service.autoBasePrice("Jersey Cross")).isEqualTo(90000);
+    }
+
+    @Test
+    void withoutMilkSalesAutoBaseRisesSixPercentAYear() {
+        when(projectionService.paidPricePerLitre()).thenReturn(0.0);
+        assertThat(service.market(LocalDate.of(2026, 6, 1)).factor()).isEqualTo(1.0);
+        assertThat(service.market(LocalDate.of(2028, 6, 1)).factor()).isCloseTo(1.1236, within(1e-9));
+    }
+
+    @Test
+    void dryCowIsJudgedByHerBestRecentLactation() {
+        // Last lactation underfed at 7.6 L, the one before gave 11 L: she is valued on the 11 L
+        Herd h = herd("DRY", 60, 2);
+        List<Object[]> rows = new ArrayList<>();
+        for (int i = 0; i < 100; i++) rows.add(new Object[]{1L, today.minusDays(i + 20), 7.64});
+        for (int i = 0; i < 200; i++) rows.add(new Object[]{1L, today.minusDays(i + 420), 11.0});
+        when(milkRecordRepository.sumDailyByHerdIdsSince(anyCollection(), org.mockito.ArgumentMatchers.any())).thenReturn(rows);
+        Asset a = value(h, asset(null, null),
+                event("CALF_DELIVERED", today.minusDays(389)),
+                event("CALF_DELIVERED", today.minusDays(800)));
+        assertThat(a.getValuationFactors()).anyMatch(f -> f.startsWith("Milk 11.0 L/day best recent lactation"));
+        assertThat(a.getValuationInputs()).containsKey("Milk, best recent lactation");
+    }
+
+    @Test
+    void shortEarlierLactationDoesNotCount() {
+        // Only 10 days recorded in the earlier lactation: too few, so the last one is used
+        Herd h = herd("DRY", 60, 2);
+        List<Object[]> rows = new ArrayList<>();
+        for (int i = 0; i < 100; i++) rows.add(new Object[]{1L, today.minusDays(i + 20), 7.64});
+        for (int i = 0; i < 10; i++) rows.add(new Object[]{1L, today.minusDays(i + 420), 14.0});
+        when(milkRecordRepository.sumDailyByHerdIdsSince(anyCollection(), org.mockito.ArgumentMatchers.any())).thenReturn(rows);
+        Asset a = value(h, asset(null, null),
+                event("CALF_DELIVERED", today.minusDays(389)),
+                event("CALF_DELIVERED", today.minusDays(800)));
+        assertThat(a.getValuationFactors()).anyMatch(f -> f.startsWith("Milk 7.6 L/day this lactation"));
     }
 }

@@ -16,9 +16,14 @@ public class BreedController {
     @Autowired
     private BreedRepository breedRepository;
 
+    @Autowired
+    private com.dairy.service.AssetValuationService valuationService;
+
     @GetMapping
     public List<Breed> getAllBreeds() {
-        return breedRepository.findAll();
+        List<Breed> breeds = breedRepository.findAll();
+        breeds.forEach(b -> b.setAutoBasePrice(valuationService.autoBasePrice(b.getName())));
+        return breeds;
     }
 
     @PostMapping

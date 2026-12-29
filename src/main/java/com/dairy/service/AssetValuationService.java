@@ -70,6 +70,15 @@ public class AssetValuationService {
     private static final double EQUIPMENT_FLOOR = 0.25;
     private static final Set<String> EQUIPMENT_CATEGORIES = Set.of("EQUIPMENT", "VEHICLE");
 
+    // Auto base price. The built-in breed prices are 2026 Karnataka prices, set against an average society
+    // rate of ₹42 a litre (the society pays ₹40-48). Cattle prices follow the milk price,
+    // so they are scaled by what the farm is paid now; with no milk sales they rise 6% a year instead.
+    static final double REFERENCE_MILK_RATE = 42.0;
+    static final int PRICE_YEAR = 2026;
+    static final double YEARLY_RISE = 0.06;
+    private static final double MARKET_MIN = 0.7;
+    private static final double MARKET_MAX = 1.5;
+
     @Autowired
     private HerdService herdService;
 
@@ -81,6 +90,29 @@ public class AssetValuationService {
 
     @Autowired
     private MilkRecordRepository milkRecordRepository;
+
+    @Autowired
+    private MilkProjectionService projectionService;
+
+    /** How far cattle prices have moved since the built-in prices: scale factor and a short reason. */
+    record Market(double factor, String note) {}
+
+    Market market(LocalDate today) {
+        double rate = projectionService != null ? projectionService.paidPricePerLitre() : 0;
+        if (rate > 0) {
+            double f = clamp(rate / REFERENCE_MILK_RATE, MARKET_MIN, MARKET_MAX);
+            return new Market(f, String.format("auto: milk ₹%.0f/L", rate));
+        }
+        int years = Math.max(0, today.getYear() - PRICE_YEAR);
+        return new Market(Math.pow(1 + YEARLY_RISE, years), years > 0 ? "auto: +6%/yr since " + PRICE_YEAR : "auto");
+    }
+
+    /** Auto adult price for a breed (what an empty Breed prices box means), rounded to ₹500. */
+    public double autoBasePrice(String breedName) {
+        Market m = market(LocalDate.now());
+        double[] d = defaultPrice(null, breedName);
+        return roundTo(d[0] * m.factor(), 500);
+    }
 
     public List<Asset> withValues(List<Asset> assets) {
         if (assets.isEmpty()) return assets;
@@ -108,13 +140,14 @@ public class AssetValuationService {
             if (b.getName() != null) breedsByName.put(b.getName().trim().toLowerCase(), b);
         }
 
-        Map<Long, Double> lactationAvg = lactationAverages(linkedIds, herdsByTag.values(), eventsByHerd);
+        Map<Long, LactationYield> lactationAvg = lactationAverages(linkedIds, herdsByTag.values(), eventsByHerd);
+        Market market = market(today);
 
         for (Asset asset : assets) {
             Herd herd = asset.getSerialNumber() != null ? herdsByTag.get(asset.getSerialNumber().trim()) : null;
             if (herd != null && !isBatch(herd)) {
                 valueAnimal(asset, herd, eventsByHerd.getOrDefault(herd.getId(), List.of()), breedsByName,
-                        lactationAvg.get(herd.getId()), today);
+                        lactationAvg.get(herd.getId()), market, today);
             } else if (asset.getCategory() != null
                     && EQUIPMENT_CATEGORIES.contains(asset.getCategory().trim().toUpperCase())) {
                 valueEquipment(asset, today);
@@ -133,32 +166,63 @@ public class AssetValuationService {
 
     // ── Animals ────────────────────────────────────────────────────────────────
 
+    /** A dry cow's yield: litres per milking day, and whether it came from an earlier lactation than the last. */
+    record LactationYield(double avg, boolean earlier) {}
+
+    /** Lactations looked back over for a dry cow, and the fewest milking days for one to count. */
+    static final int RECENT_LACTATIONS = 3;
+    static final int MIN_LACTATION_DAYS = 30;
+
     /**
-     * Average litres per milking day since the last calving, for dry cows that are linked to an asset.
-     * A dry cow has no recent milk, so her last lactation is what shows how good a milker she is.
+     * For dry cows linked to an asset: average litres per milking day of each of her last few lactations,
+     * keeping the best. A dry cow has no recent milk, so her lactations show how good a milker she is, and
+     * one poor lactation (say, underfed) should not mark her down when she has done better before.
      */
-    private Map<Long, Double> lactationAverages(List<Long> linkedIds, Collection<Herd> herds,
-                                                Map<Long, List<HerdEvent>> eventsByHerd) {
-        Map<Long, LocalDate> calvedOn = new HashMap<>();
+    private Map<Long, LactationYield> lactationAverages(List<Long> linkedIds, Collection<Herd> herds,
+                                                        Map<Long, List<HerdEvent>> eventsByHerd) {
+        Map<Long, List<LocalDate>> calvings = new HashMap<>();
         for (Herd h : herds) {
             if (!linkedIds.contains(h.getId()) || !"DRY".equals(upper(h.getAnimalStatus()))) continue;
-            LocalDate calved = latest(eventsByHerd.getOrDefault(h.getId(), List.of()), "CALF_DELIVERED", null);
-            if (calved != null) calvedOn.put(h.getId(), calved);
+            List<LocalDate> dates = new ArrayList<>();
+            for (HerdEvent e : eventsByHerd.getOrDefault(h.getId(), List.of())) {
+                if ("CALF_DELIVERED".equalsIgnoreCase(e.getEventType()) && e.getEventDate() != null
+                        && !dates.contains(e.getEventDate())) dates.add(e.getEventDate());
+            }
+            if (dates.isEmpty()) continue;
+            dates.sort(Comparator.reverseOrder());
+            calvings.put(h.getId(), new ArrayList<>(dates.subList(0, Math.min(RECENT_LACTATIONS, dates.size()))));
         }
-        Map<Long, Double> averages = new HashMap<>();
-        if (calvedOn.isEmpty()) return averages;
+        Map<Long, LactationYield> averages = new HashMap<>();
+        if (calvings.isEmpty()) return averages;
 
-        LocalDate earliest = Collections.min(calvedOn.values());
-        Map<Long, List<Double>> dailyTotals = new HashMap<>();
-        for (Object[] row : milkRecordRepository.sumDailyByHerdIdsSince(calvedOn.keySet(), earliest)) {
+        LocalDate earliest = calvings.values().stream().map(l -> l.get(l.size() - 1)).min(Comparator.naturalOrder()).get();
+        // herd -> lactation index (0 = last) -> daily totals
+        Map<Long, Map<Integer, List<Double>>> daily = new HashMap<>();
+        for (Object[] row : milkRecordRepository.sumDailyByHerdIdsSince(calvings.keySet(), earliest)) {
             if (row[0] == null || row[1] == null || row[2] == null) continue;
             Long herdId = ((Number) row[0]).longValue();
+            List<LocalDate> dates = calvings.get(herdId);
+            if (dates == null) continue;
             LocalDate day = row[1] instanceof java.sql.Date d ? d.toLocalDate() : (LocalDate) row[1];
-            if (day.isBefore(calvedOn.get(herdId))) continue;
-            dailyTotals.computeIfAbsent(herdId, k -> new ArrayList<>()).add(((Number) row[2]).doubleValue());
+            for (int i = 0; i < dates.size(); i++) {
+                if (!day.isBefore(dates.get(i))) {
+                    daily.computeIfAbsent(herdId, k -> new HashMap<>())
+                            .computeIfAbsent(i, k -> new ArrayList<>()).add(((Number) row[2]).doubleValue());
+                    break;
+                }
+            }
         }
-        dailyTotals.forEach((id, litres) ->
-                averages.put(id, litres.stream().mapToDouble(Double::doubleValue).average().orElse(0)));
+        daily.forEach((id, byLactation) -> {
+            LactationYield best = null;
+            for (Map.Entry<Integer, List<Double>> e : byLactation.entrySet()) {
+                List<Double> litres = e.getValue();
+                // The last lactation always counts; an earlier one only with enough records to be fair
+                if (e.getKey() > 0 && litres.size() < MIN_LACTATION_DAYS) continue;
+                double avg = litres.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+                if (best == null || avg > best.avg()) best = new LactationYield(avg, e.getKey() > 0);
+            }
+            if (best != null) averages.put(id, best);
+        });
         return averages;
     }
 
@@ -168,12 +232,17 @@ public class AssetValuationService {
     }
 
     private void valueAnimal(Asset asset, Herd herd, List<HerdEvent> events,
-                             Map<String, Breed> breeds, Double lactationAvg, LocalDate today) {
+                             Map<String, Breed> breeds, LactationYield lactationYield, Market market, LocalDate today) {
+        Double lactationAvg = lactationYield != null ? lactationYield.avg() : null;
+        String lactationLabel = lactationYield != null && lactationYield.earlier() ? "best recent lactation" : "this lactation";
         List<String> notes = new ArrayList<>();
-        double[] price = basePrice(herd, breeds);
+        Breed breed = herd.getBreed() != null ? breeds.get(herd.getBreed().trim().toLowerCase()) : null;
+        boolean manual = breed != null && breed.getBasePrice() != null && breed.getBasePrice() > 0;
+        double[] price = basePrice(herd, breeds, market.factor());
         double breedBase = price[0];
         double normalYield = price[1];
-        notes.add("Base " + (herd.getBreed() != null ? herd.getBreed() : typeLabel(herd)) + " " + rupees(breedBase));
+        notes.add("Base " + (herd.getBreed() != null ? herd.getBreed() : typeLabel(herd)) + " " + rupees(breedBase)
+                + (manual ? " (set by you)" : " (" + market.note() + ")"));
 
         String status = upper(herd.getAnimalStatus());
         Integer ageMonths = herd.getBirthDate() != null
@@ -243,10 +312,10 @@ public class AssetValuationService {
                         ? String.format("Milk %.1f L vs %.1f L expected at %d days in milk", avg, expected, dim)
                         : String.format("Milk %.1f L vs %.0f L normal", avg, expected)) + pct(milkF));
             } else if ("DRY".equals(status) && lactationAvg != null && lactationAvg > 0 && normalYield > 0) {
-                // Dry: judge her by the whole lactation just finished
+                // Dry: judge her by her best recent whole lactation
                 double milkF = milkFactor(lactationAvg, normalYield);
                 value *= milkF;
-                notes.add(String.format("Milk %.1f L/day this lactation vs %.0f L normal", lactationAvg, normalYield) + pct(milkF));
+                notes.add(String.format("Milk %.1f L/day %s vs %.0f L normal", lactationAvg, lactationLabel, normalYield) + pct(milkF));
             }
 
             if (pregnant) {
@@ -275,7 +344,7 @@ public class AssetValuationService {
         asset.setSuggestedLow(roundTo(value * 0.9, 500));
         asset.setSuggestedHigh(roundTo(value * 1.1, 500));
         asset.setValuationFactors(notes);
-        asset.setValuationInputs(animalInputs(herd, ageMonths, lactation, pregnant, pregDays, base, lactationAvg));
+        asset.setValuationInputs(animalInputs(herd, ageMonths, lactation, pregnant, pregDays, base, lactationAvg, lactationLabel));
     }
 
     /**
@@ -327,7 +396,8 @@ public class AssetValuationService {
     }
 
     private Map<String, String> animalInputs(Herd herd, Integer ageMonths, int lactation,
-                                             boolean pregnant, long pregDays, double adultPrice, Double lactationAvg) {
+                                             boolean pregnant, long pregDays, double adultPrice, Double lactationAvg,
+                                             String lactationLabel) {
         Map<String, String> in = new LinkedHashMap<>();
         String name = herd.getAnimalName() != null && !herd.getAnimalName().isBlank() ? herd.getAnimalName() + " " : "";
         in.put("Animal", name + "(" + herd.getTagNumber() + ")");
@@ -343,7 +413,7 @@ public class AssetValuationService {
             in.put("Days in milk", String.valueOf(herd.getDim()));
         }
         if (lactationAvg != null && lactationAvg > 0) {
-            in.put("Milk, this lactation", String.format("%.1f L/day avg", lactationAvg));
+            in.put("Milk, " + lactationLabel, String.format("%.1f L/day avg", lactationAvg));
         }
         in.put("Pregnancy", pregnant ? pregDays + " days" : "Not pregnant");
         in.put("Health", herd.getHealthStatus() != null ? herd.getHealthStatus() : "Not set");
@@ -351,19 +421,24 @@ public class AssetValuationService {
         return in;
     }
 
-    /** [base price, normal daily yield] from the breed list, else a built-in estimate. */
-    private double[] basePrice(Herd herd, Map<String, Breed> breeds) {
+    /** [base price, normal daily yield] from the breed list, else the built-in estimate moved with the market. */
+    private double[] basePrice(Herd herd, Map<String, Breed> breeds, double marketFactor) {
         Breed breed = herd.getBreed() != null ? breeds.get(herd.getBreed().trim().toLowerCase()) : null;
         double[] fallback = defaultPrice(herd);
-        double base = breed != null && breed.getBasePrice() != null && breed.getBasePrice() > 0 ? breed.getBasePrice() : fallback[0];
+        double base = breed != null && breed.getBasePrice() != null && breed.getBasePrice() > 0
+                ? breed.getBasePrice() : roundTo(fallback[0] * marketFactor, 500);
         double yield = breed != null && breed.getNormalYield() != null && breed.getNormalYield() > 0 ? breed.getNormalYield() : fallback[1];
         return new double[]{base, yield};
     }
 
-    /** Rough Karnataka market estimates; set real ones per breed on the inventory page. */
+    /** Rough Karnataka market estimates (2026); set real ones per breed on the inventory page. */
     static double[] defaultPrice(Herd herd) {
-        String type = upper(herd.getAnimalType());
-        String b = herd.getBreed() != null ? herd.getBreed().toLowerCase() : "";
+        return defaultPrice(herd.getAnimalType(), herd.getBreed());
+    }
+
+    static double[] defaultPrice(String animalType, String breedName) {
+        String type = upper(animalType);
+        String b = breedName != null ? breedName.toLowerCase() : "";
         if ("GOAT".equals(type)) return new double[]{12000, 1.5};
         if ("BUFFALO".equals(type) || b.contains("murrah")) return new double[]{95000, 10};
         if (b.contains("gir")) return new double[]{85000, 10};

@@ -48,6 +48,13 @@ public class Breed {
     @Column(name = "normal_yield")
     private Double normalYield;
 
+    /** What an empty base price means right now (built-in price moved with the milk rate); not stored. */
+    @jakarta.persistence.Transient
+    private Double autoBasePrice;
+
+    public Double getAutoBasePrice() { return autoBasePrice; }
+    public void setAutoBasePrice(Double autoBasePrice) { this.autoBasePrice = autoBasePrice; }
+
     public Double getBasePrice() { return basePrice; }
     public void setBasePrice(Double basePrice) { this.basePrice = basePrice; }
     public Double getNormalYield() { return normalYield; }

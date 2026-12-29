@@ -5,7 +5,7 @@ import { X, RefreshCw } from 'lucide-react';
 import api from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
 
-interface Breed { id: number; name: string; basePrice?: number | null; normalYield?: number | null; }
+interface Breed { id: number; name: string; basePrice?: number | null; normalYield?: number | null; autoBasePrice?: number | null; }
 
 /**
  * Price list behind the animal valuation: what a healthy adult of each breed in its 2nd-3rd
@@ -62,7 +62,7 @@ export default function BreedPricesModal({ onClose, onSaved }: { onClose: () => 
         <div className="flex items-center justify-between px-5 py-4 border-b border-border-custom">
           <div>
             <h2 className="font-bold text-text">Breed prices</h2>
-            <p className="text-[12px] text-text3">Used to value cows, buffaloes and goats. Blank uses the built-in estimate.</p>
+            <p className="text-[12px] text-text3">Blank = Auto, moves with the milk price you are paid.</p>
           </div>
           <button onClick={onClose} aria-label="Close" className="text-text3 hover:text-text"><X size={20} /></button>
         </div>
@@ -83,7 +83,8 @@ export default function BreedPricesModal({ onClose, onSaved }: { onClose: () => 
                   <tr key={b.id} className="border-t border-border-custom">
                     <td className="py-1.5 pr-2 font-semibold text-text">{b.name}</td>
                     <td className="py-1.5 pl-2">
-                      <input type="number" min={0} inputMode="numeric" placeholder="Auto" className={cell}
+                      <input type="number" min={0} inputMode="numeric" className={cell}
+                        placeholder={b.autoBasePrice ? `₹${Math.round(b.autoBasePrice).toLocaleString('en-IN')}` : 'Auto'}
                         value={edits[b.id]?.basePrice ?? ''}
                         onChange={e => setEdits(p => ({ ...p, [b.id]: { ...p[b.id], basePrice: e.target.value } }))} />
                     </td>

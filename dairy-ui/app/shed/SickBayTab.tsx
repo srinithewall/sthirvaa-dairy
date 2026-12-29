@@ -8,7 +8,7 @@ import TreatmentCaseSheet from '@/components/TreatmentCaseSheet';
 import { CaseCard } from '@/components/TreatmentCasesPanel';
 import { rs, dayMonth, isoDay, type TreatmentCaseView, type MilkHold } from '@/lib/treatments';
 import MedicalHistoryModal from './MedicalHistoryModal';
-import HerdCoverPanel, { type CoverRow, type CoverKind } from './HerdCoverPanel';
+import HerdCoverPanel, { SickBayMascot, type CoverRow, type CoverKind } from './HerdCoverPanel';
 
 /**
  * Monitor -> Sick bay: every open treatment case on the farm, whose milk is on hold, rechecks due,
@@ -52,7 +52,11 @@ export default function SickBayTab() {
 
   return (
     <div>
-      <div className="flex items-center justify-end mb-3 gap-2">
+      <div className="flex items-center mb-3 gap-2">
+        <div className="flex items-center gap-2 mr-auto">
+          <SickBayMascot size={40} />
+          <h2 className="text-[19px] font-black text-text">Sick Bay</h2>
+        </div>
         <button onClick={load} title="Refresh" className="p-2 rounded-lg border border-border-custom bg-white text-text3 hover:text-brand"><RefreshCw size={15} /></button>
         <button onClick={() => setHistory({})}
           className="flex items-center gap-1.5 py-2 px-3 rounded-lg border border-border-custom bg-white text-text2 font-black text-[12px] hover:text-brand">
@@ -97,7 +101,7 @@ export default function SickBayTab() {
           {(['open', 'closed'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-3 py-1.5 rounded-lg text-[12px] font-black ${tab === t ? 'bg-brand text-white' : 'bg-white border border-border-custom text-text2'}`}>
-              {t === 'open' ? `Open ${open?.length ?? ''}` : `Closed ${closed?.length ?? ''}`}
+              {t === 'open' ? `Case opened ${open?.length ?? ''}` : `Case closed ${closed?.length ?? ''}`}
             </button>
           ))}
         </div>

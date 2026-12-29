@@ -149,7 +149,7 @@ public class PushNotificationService {
     }
     /**
      * A heads-up, once a day, for animal reminders falling due tomorrow. Reminders due today or
-     * overdue are pushed three times a day by the "Animal health reminders" chore instead.
+     * overdue are pushed three times a day by the "Health Due" chore instead.
      */
     public void checkAndSendEventReminders() {
         logger.info("Executing scheduled event reminders check...");

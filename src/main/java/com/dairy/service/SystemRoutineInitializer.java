@@ -33,6 +33,8 @@ public class SystemRoutineInitializer implements CommandLineRunner {
 
     public static final String ANIMAL_REMINDERS_KEY = "ANIMAL_REMINDERS";
     public static final String ANIMAL_REMINDERS_ROUTE = "/activities/animal-reminders";
+    static final String ANIMAL_REMINDERS_TITLE = "Health Due";
+    static final String OLD_ANIMAL_REMINDERS_TITLE = "Animal health reminders";
 
     /** Every chore reminds three times a day: 8 am, 1 pm and 6 pm. */
     public static final int REMINDER_INTERVAL_HOURS = 5;
@@ -66,16 +68,23 @@ public class SystemRoutineInitializer implements CommandLineRunner {
         Optional<FarmActivity> existing = activityRepository.findBySystemKey(ANIMAL_REMINDERS_KEY);
         if (existing.isPresent()) {
             FarmActivity routine = existing.get();
+            boolean changed = false;
             if (!ANIMAL_REMINDERS_ROUTE.equals(routine.getActionRoute())) {
                 routine.setActionRoute(ANIMAL_REMINDERS_ROUTE);
-                activityRepository.save(routine);
+                changed = true;
             }
+            // Renamed: the old title only, so a name the farm chose itself is kept.
+            if (OLD_ANIMAL_REMINDERS_TITLE.equals(routine.getTitle())) {
+                routine.setTitle(ANIMAL_REMINDERS_TITLE);
+                changed = true;
+            }
+            if (changed) activityRepository.save(routine);
             return;
         }
 
         FarmActivity routine = new FarmActivity();
         routine.setSystemKey(ANIMAL_REMINDERS_KEY);
-        routine.setTitle("Animal health reminders");
+        routine.setTitle(ANIMAL_REMINDERS_TITLE);
         routine.setDescription("Vaccinations, dewormings, PD checks and AIs scheduled on animals that are due.");
         routine.setCategory(ActivityCategory.HERD_CHECK);
         routine.setFrequency(ActivityFrequency.DAILY);

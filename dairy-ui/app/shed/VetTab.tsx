@@ -5,6 +5,7 @@ import { Bug, ShieldCheck, Droplets, Thermometer, Syringe, Pill, Leaf, Baby, Ban
 import api from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
 import PlansTab from './PlansTab';
+import DewormTab from './DewormTab';
 
 /** One shelf medicine. Doses are for a ~400 kg cow; costs are approx ₹ (whole rupees). Stored in vet_medicines. */
 interface Medicine {
@@ -307,18 +308,27 @@ function EditModal({ med, onClose, onSaved }: { med: Medicine; onClose: () => vo
   );
 }
 
-/** Monitor → Vet: the medicine shelf, and the problem → remedy / medicine plans. */
+/** Monitor → Vet: dewormings due, the medicine shelf, and the problem → remedy / medicine plans. */
 export default function VetTab() {
-  const [view, setView] = useState<'shelf' | 'plans'>('shelf');
+  const [view, setView] = useState<'deworm' | 'shelf' | 'plans'>('deworm');
+  const [due, setDue] = useState<number | null>(null);
+  useEffect(() => {
+    api.get('/herds/reminders/deworming/vet')
+      .then(r => setDue((r.data || []).filter((x: { animal: { due: boolean } }) => x.animal.due).length))
+      .catch(() => {});
+  }, []);
   return (
     <div className="space-y-3">
       <div className="inline-flex rounded-lg border border-border-custom bg-white p-0.5">
-        {([['shelf', 'Medicines'], ['plans', 'Treatment plans']] as const).map(([k, label]) => (
+        {([['deworm', 'Deworming'], ['shelf', 'Medicines'], ['plans', 'Treatment plans']] as const).map(([k, label]) => (
           <button key={k} type="button" onClick={() => setView(k)}
-            className={`px-3 py-1.5 rounded-md text-[12px] font-black ${view === k ? 'bg-brand text-white' : 'text-text2'}`}>{label}</button>
+            className={`px-3 py-1.5 rounded-md text-[12px] font-black inline-flex items-center gap-1.5 ${view === k ? 'bg-brand text-white' : 'text-text2'}`}>
+            {k === 'deworm' && <Bug size={13} />}{label}
+            {k === 'deworm' && !!due && <span className={`px-1.5 rounded-full text-[10px] tabular-nums ${view === k ? 'bg-white/25' : 'bg-red-100 text-red-700'}`}>{due}</span>}
+          </button>
         ))}
       </div>
-      {view === 'shelf' ? <MedicineShelf /> : <PlansTab />}
+      {view === 'deworm' ? <DewormTab onCount={setDue} /> : view === 'shelf' ? <MedicineShelf /> : <PlansTab />}
     </div>
   );
 }

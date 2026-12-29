@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import AppLayout from "@/components/AppLayout";
 import api, { formatImageUrl } from "@/lib/api";
-import { ArrowLeft, Bug, ChevronRight, Microscope, RefreshCw, ShieldCheck, Stethoscope, Syringe } from "lucide-react";
+import { useNotification } from "@/components/NotificationContext";
+import { AdviceCard, TreatmentHistory, type Advice } from "@/components/DewormerAdvice";
+import { ArrowLeft, Bug, Check, ChevronRight, ExternalLink, Loader2, Microscope, RefreshCw, ShieldCheck, Stethoscope, Syringe, X } from "lucide-react";
 
 interface ReminderRow {
   eventId: number;
@@ -19,30 +21,46 @@ interface ReminderRow {
   daysOverdue: number;
 }
 
-// One icon and colour per reminder type; the name shows on hover.
-const TYPE: Record<string, { Icon: React.ElementType; cls: string; label: string }> = {
-  VACCINATION_DUE: { Icon: ShieldCheck, cls: "bg-teal-50 text-teal-700 border-teal-200", label: "Vaccination" },
-  DEWORMING_DUE: { Icon: Bug, cls: "bg-orange-50 text-orange-700 border-orange-200", label: "Deworming" },
-  PREGNANCY_CHECK_DUE: { Icon: Microscope, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", label: "PD check" },
-  AI_DUE: { Icon: Syringe, cls: "bg-violet-50 text-violet-700 border-violet-200", label: "AI" },
-  TREATMENT_RECHECK: { Icon: Stethoscope, cls: "bg-red-50 text-red-700 border-red-200", label: "Treatment recheck" },
+// One icon and colour per type; the chips use the same.
+const TYPE: Record<string, { Icon: React.ElementType; cls: string; on: string; label: string }> = {
+  DEWORMING_DUE: { Icon: Bug, cls: "bg-orange-50 text-orange-700 border-orange-200", on: "bg-orange-600 text-white border-orange-600", label: "Deworming" },
+  VACCINATION_DUE: { Icon: ShieldCheck, cls: "bg-teal-50 text-teal-700 border-teal-200", on: "bg-teal-600 text-white border-teal-600", label: "Vaccination" },
+  PREGNANCY_CHECK_DUE: { Icon: Microscope, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", on: "bg-indigo-600 text-white border-indigo-600", label: "PD check" },
+  AI_DUE: { Icon: Syringe, cls: "bg-violet-50 text-violet-700 border-violet-200", on: "bg-violet-600 text-white border-violet-600", label: "AI" },
+  TREATMENT_RECHECK: { Icon: Stethoscope, cls: "bg-red-50 text-red-700 border-red-200", on: "bg-red-600 text-white border-red-600", label: "Recheck" },
 };
 
 const fmt = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-export default function AnimalRemindersPage() {
+function Avatar({ r, size = "w-10 h-10" }: { r: ReminderRow; size?: string }) {
+  const img = r.imageUrl ? formatImageUrl(r.imageUrl) : null;
+  return img ? (
+    <img src={img} alt="" className={`${size} flex-none rounded-lg object-cover border border-slate-200`} />
+  ) : (
+    <div className={`${size} flex-none bg-emerald-100 text-emerald-700 rounded-lg flex items-center justify-center text-base font-black`}>
+      {(r.animalName || r.tagNumber || "#").trim()[0]?.toUpperCase()}
+    </div>
+  );
+}
+
+/** Health Due (was "Animal health reminders"): what each animal is due, filtered by type. */
+export default function HealthDuePage() {
   const router = useRouter();
   const [rows, setRows] = useState<ReminderRow[] | null>(null);
   const [error, setError] = useState("");
+  const [type, setType] = useState<string | null>(null);
+  const [open, setOpen] = useState<ReminderRow | null>(null);
 
-  useEffect(() => {
-    api.get("/herds/reminders/due")
-      .then(res => setRows(res.data || []))
-      .catch(() => { setRows([]); setError("Could not load the reminders."); });
-  }, []);
+  const load = () => api.get("/herds/reminders/due")
+    .then(res => setRows(res.data || []))
+    .catch(() => { setRows([]); setError("Could not load."); });
+  useEffect(() => { load(); }, []);
 
-  const counts = Object.keys(TYPE).map(k => ({ k, n: (rows ?? []).filter(r => r.eventType === k).length })).filter(c => c.n > 0);
+  const all = rows ?? [];
+  const counts = Object.keys(TYPE).map(k => ({ k, n: all.filter(r => r.eventType === k).length })).filter(c => c.n > 0);
+  const list = useMemo(() => (type ? all.filter(r => r.eventType === type) : all), [all, type]);
+  const overdue = list.filter(r => r.daysOverdue > 0).length;
 
   return (
     <AppLayout>
@@ -51,15 +69,30 @@ export default function AnimalRemindersPage() {
           <ArrowLeft size={16} /> Back to chores
         </button>
 
-        <h1 className="text-2xl font-bold text-text">Animal health reminders</h1>
+        <div className="flex items-end gap-3">
+          <h1 className="text-2xl font-bold text-text">Health Due</h1>
+          {rows && rows.length > 0 && (
+            <div className="flex items-center gap-2 pb-1 text-xs font-bold tabular-nums">
+              <span className="text-text2">{list.length}</span>
+              {overdue > 0 && <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700">{overdue} late</span>}
+            </div>
+          )}
+        </div>
+
         {counts.length > 0 && (
-          <div className="flex flex-wrap gap-2 mt-2">
+          <div className="flex gap-2 mt-3 overflow-x-auto pb-1 -mx-1 px-1">
+            <button onClick={() => setType(null)}
+              className={`shrink-0 px-3 py-1.5 rounded-full border text-xs font-black ${!type ? "bg-brand text-white border-brand" : "bg-white border-border text-text2"}`}>
+              All {all.length}
+            </button>
             {counts.map(({ k, n }) => {
               const t = TYPE[k];
+              const on = type === k;
               return (
-                <span key={k} title={t.label} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold ${t.cls}`}>
-                  <t.Icon size={14} /> {n}
-                </span>
+                <button key={k} onClick={() => setType(on ? null : k)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-black ${on ? t.on : t.cls}`}>
+                  <t.Icon size={14} /> {t.label} <span className="tabular-nums opacity-80">{n}</span>
+                </button>
               );
             })}
           </div>
@@ -69,28 +102,19 @@ export default function AnimalRemindersPage() {
 
         {rows === null ? (
           <div className="flex items-center justify-center p-8 text-text3"><RefreshCw className="animate-spin w-5 h-5 mr-2" /> Loading...</div>
-        ) : rows.length === 0 ? (
-          <div className="mt-6 text-center p-8 bg-surface border border-border rounded-radius-custom text-text3 text-sm">
-            ✓ Nothing due
-          </div>
+        ) : list.length === 0 ? (
+          <div className="mt-6 text-center p-8 bg-surface border border-border rounded-radius-custom text-text3 text-sm">✓ Nothing due</div>
         ) : (
-          <div className="mt-4 space-y-2">
-            {rows.map(r => {
+          <div className="mt-3 space-y-2">
+            {list.map(r => {
               const t = TYPE[r.eventType] ?? TYPE.VACCINATION_DUE;
-              const img = r.imageUrl ? formatImageUrl(r.imageUrl) : null;
               const pill = r.daysOverdue > 0
-                ? { text: `${r.daysOverdue}d overdue`, cls: "bg-red-100 text-red-700" }
+                ? { text: `${r.daysOverdue}d late`, cls: "bg-red-100 text-red-700" }
                 : { text: "Today", cls: "bg-amber-100 text-amber-700" };
               return (
-                <button key={r.eventId} onClick={() => router.push(`/herds?herdId=${r.herdId}&tab=health`)}
+                <button key={r.eventId} onClick={() => setOpen(r)}
                   className="w-full flex items-center gap-3 bg-white p-3 rounded-xl border border-border shadow-sm hover:border-brand/40 text-left">
-                  {img ? (
-                    <img src={img} alt="" className="w-10 h-10 flex-none rounded-lg object-cover border border-slate-200" />
-                  ) : (
-                    <div className="w-10 h-10 flex-none bg-emerald-100 text-emerald-700 rounded-lg flex items-center justify-center text-base font-black">
-                      {(r.animalName || r.tagNumber || "#").trim()[0]?.toUpperCase()}
-                    </div>
-                  )}
+                  <Avatar r={r} />
                   <span title={t.label} aria-label={t.label} className={`w-9 h-9 flex-none rounded-lg border flex items-center justify-center ${t.cls}`}>
                     <t.Icon size={17} />
                   </span>
@@ -106,6 +130,68 @@ export default function AnimalRemindersPage() {
           </div>
         )}
       </div>
+
+      {open && <AnimalSheet r={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); load(); }}
+        onOpenAnimal={() => router.push(`/herds?herdId=${open.herdId}&tab=health`)} />}
     </AppLayout>
+  );
+}
+
+/** One animal: its history of this treatment and, for deworming, the drug to give. */
+function AnimalSheet({ r, onClose, onDone, onOpenAnimal }: { r: ReminderRow; onClose: () => void; onDone: () => void; onOpenAnimal: () => void }) {
+  const { showToast } = useNotification();
+  const t = TYPE[r.eventType] ?? TYPE.VACCINATION_DUE;
+  const deworm = r.eventType === "DEWORMING_DUE";
+  const [advice, setAdvice] = useState<Advice | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!deworm) return;
+    api.get("/herds/reminders/dewormer", { params: { herdId: r.herdId } }).then(res => setAdvice(res.data)).catch(() => {});
+  }, [deworm, r.herdId]);
+
+  const give = async () => {
+    if (!advice) return;
+    setSaving(true);
+    try {
+      await api.post("/herds/reminders/deworming/dose", { herdId: r.herdId, drug: advice.drug, amount: advice.amount });
+      showToast(`${advice.doseText} saved`);
+      onDone();
+    } catch (e: any) {
+      showToast(e.response?.data?.message || "Could not save", "error");
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 space-y-3 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-3">
+          <Avatar r={r} size="w-12 h-12" />
+          <div className="flex-1 min-w-0">
+            <div className="font-black text-text truncate">{r.animalName?.trim() || r.tagNumber}</div>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${t.cls}`}><t.Icon size={12} /> {t.label}</span>
+              <span className="text-[11px] text-text3 tabular-nums">{fmt(r.dueDate)}</span>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 text-text3 hover:text-text"><X size={18} /></button>
+        </div>
+
+        {deworm && (advice ? <AdviceCard a={advice} /> : <div className="flex justify-center p-3 text-text3"><Loader2 size={16} className="animate-spin" /></div>)}
+
+        <TreatmentHistory herdId={r.herdId} type={r.eventType} />
+
+        <div className="flex gap-2">
+          <button onClick={onOpenAnimal} className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-border text-sm font-bold text-text2">
+            <ExternalLink size={15} /> Animal
+          </button>
+          {deworm && advice && (
+            <button onClick={give} disabled={saving} className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-brand text-white text-sm font-black disabled:opacity-50">
+              {saving ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Given {advice.doseText}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

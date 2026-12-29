@@ -12,6 +12,9 @@ public interface TreatmentDoseRepository extends JpaRepository<TreatmentDose, Lo
     List<TreatmentDose> findByCaseIdInOrderByStartDateAscIdAsc(Collection<Long> caseIds);
     /** Courses started on or after a day - enough history to find every milk hold still running. */
     List<TreatmentDose> findByStartDateGreaterThanEqual(LocalDate from);
+    /** An animal's Sick Bay doses, newest first (Health Due history). */
+    List<TreatmentDose> findByHerdIdOrderByStartDateDesc(Long herdId);
+    List<TreatmentDose> findByHerdIdInOrderByStartDateDesc(Collection<Long> herdIds);
     @Transactional
     void deleteByCaseId(Long caseId);
 }

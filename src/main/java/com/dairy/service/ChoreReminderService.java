@@ -78,8 +78,14 @@ public class ChoreReminderService {
         activityService.generateLogsForDate(today);
         activityService.markOverdue(today);
 
-        List<FarmActivityLog> openLogs = activityService.latestPerRoutine(
-                logRepository.findByDueDateLessThanEqualAndStatusIn(today, OPEN_STATUSES));
+        List<FarmActivityLog> openLogs = new ArrayList<>(activityService.latestPerRoutine(
+                logRepository.findByDueDateLessThanEqualAndStatusIn(today, OPEN_STATUSES)));
+
+        // Self-closing chores (deworming round, Health Due, onboarding, weighing) close as soon as
+        // nothing is due - at any hour, with or without staff phones registered. Before, this ran
+        // only inside the reminder window, so a chore generated at midnight showed as pending all
+        // morning with nothing to do.
+        openLogs.removeIf(this::closeIfAlreadyDone);
         if (openLogs.isEmpty()) return;
 
         List<User> staffUsers = staffUsersWithTokens();
@@ -96,10 +102,6 @@ public class ChoreReminderService {
                 continue;
             }
             if (!isDue(activity, log, now)) continue;
-
-            // The work may have been recorded elsewhere - one animal at a time from the animal
-            // cards, say - so re-check before nagging about something already finished.
-            if (closeIfAlreadyDone(activity, log)) continue;
 
             List<User> recipients = recipientsFor(log, staffUsers);
             if (recipients.isEmpty()) continue;
@@ -124,7 +126,14 @@ public class ChoreReminderService {
      * Closes a chore whose completion rule says the work is already recorded. Returns true when
      * the chore was closed and so needs no reminder.
      */
-    private boolean closeIfAlreadyDone(FarmActivity activity, FarmActivityLog log) {
+    private boolean closeIfAlreadyDone(FarmActivityLog log) {
+        FarmActivity activity;
+        try {
+            activity = activityService.getActivity(log.getActivityId());
+        } catch (Exception ex) {
+            return false;
+        }
+        if (activity == null || activity.getSystemKey() == null) return false;
         ChoreCompletionCheck check = completionChecks.get(activity.getSystemKey());
         if (check == null) return false;
 

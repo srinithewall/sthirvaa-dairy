@@ -4,6 +4,8 @@ const isDev = process.env.NODE_ENV === 'development';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // Keeps unzipper's optional '@aws-sdk/client-s3' require out of the server bundle.
+  serverExternalPackages: ['exceljs'],
   eslint: {
     ignoreDuringBuilds: true,
   },

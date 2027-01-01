@@ -35,6 +35,13 @@ public class Sale {
     private Customer customer;
 
     // Audit Fields (at the end)
+    /** The day it was marked paid (set for calf milk, whose payment comes later). */
+    @Column(name = "paid_on")
+    private LocalDate paidOn;
+
+    public LocalDate getPaidOn() { return paidOn; }
+    public void setPaidOn(LocalDate paidOn) { this.paidOn = paidOn; }
+
     /** The calf, for a "Calf milk" sale. */
     @Column(name = "herd_id")
     private Long herdId;

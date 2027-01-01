@@ -148,12 +148,22 @@ export default function DashboardPage() {
 
   const finChartRef = React.useRef<any>(null);
   const overlayRef = React.useRef<HTMLDivElement>(null);
+  // Revenue vs Expense scrolls sideways; start at the latest months
+  const finScrollRef = React.useRef<HTMLDivElement>(null);
+  const [finHidden, setFinHidden] = useState<{ rev: boolean; exp: boolean }>({ rev: false, exp: false });
+  const finMonths = data ? Object.keys(data.revenueChartData || {}).length : 0;
+  useEffect(() => {
+    const el = finScrollRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [finMonths]);
 
   const profitLossPlugin = {
     id: 'profitLossOverlay',
     afterDraw: (chart: any) => {
       if (!overlayRef.current) return;
       try {
+        // Profit labels only make sense with both lines showing; hiding Expense hides them
+        if (!chart.isDatasetVisible(0) || !chart.isDatasetVisible(1)) { overlayRef.current.innerHTML = ''; return; }
         const metaRev = chart.getDatasetMeta(0);
         const metaExp = chart.getDatasetMeta(1);
         if (!metaRev || !metaExp || !metaRev.data || !metaExp.data) return;
@@ -353,14 +363,16 @@ export default function DashboardPage() {
         borderColor: '#2D6A4F',
         tension: 0.4,
         fill: true,
-        backgroundColor: 'rgba(45,106,79,0.05)'
+        backgroundColor: 'rgba(45,106,79,0.05)',
+        hidden: finHidden.rev
       },
       {
         label: 'Expense',
         data: Object.values(data.expenseChartData),
         borderColor: '#F7B731',
         tension: 0.4,
-        pointStyle: 'circle'
+        pointStyle: 'circle',
+        hidden: finHidden.exp
       }
     ]
   };
@@ -737,20 +749,34 @@ export default function DashboardPage() {
             }
           `}</style>
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-[14px] font-bold text-text">Revenue vs Expense — 6 Months</h3>
+            <h3 className="text-[14px] font-bold text-text">Revenue vs Expense</h3>
+            <div className="flex items-center gap-1.5">
+              {([['rev', 'Revenue', '#2D6A4F'], ['exp', 'Expense', '#F7B731']] as const).map(([k, label, color]) => (
+                <button key={k} onClick={() => setFinHidden(h => ({ ...h, [k]: !h[k] }))}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${finHidden[k] ? 'border-border-custom text-text3 line-through' : 'border-transparent bg-gray-50 text-text'}`}>
+                  <span className="w-2 h-2 rounded-full" style={{ background: finHidden[k] ? '#ccc' : color }} />{label}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="h-[200px] relative">
+          <div ref={finScrollRef} className="overflow-x-auto pb-1">
+          <div className="h-[220px] relative" style={{ width: `${Math.max(100, Object.keys(data.revenueChartData).length / 6 * 100)}%` }}>
             <Line 
               ref={finChartRef}
               data={finChartData} 
               options={{ 
                 responsive: true, 
                 maintainAspectRatio: false, 
-                plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, usePointStyle: true } } }
+                plugins: {
+                  legend: { display: false },
+                  tooltip: { callbacks: { label: (ctx: any) => `${ctx.dataset.label}: ₹${Math.round(ctx.parsed.y).toLocaleString('en-IN')}` } }
+                },
+                scales: { y: { ticks: { callback: (v: any) => '₹' + Number(v).toLocaleString('en-IN') } } }
               }} 
               plugins={[profitLossPlugin]}
             />
             <div ref={overlayRef} className="absolute inset-0 pointer-events-none" />
+          </div>
           </div>
         </div>
       </div>

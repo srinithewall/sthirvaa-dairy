@@ -166,7 +166,7 @@ export default function SalesPage() {
         ))}
       </div>
 
-      {view === 'monthly' ? <SalesMonthly sales={filteredSales} /> :
+      {view === 'monthly' ? <SalesMonthly sales={filteredSales} onChanged={fetchSales} /> :
       <div className="bg-white rounded-radius-custom-lg border border-border-custom overflow-hidden card-shadow">
         <div className="overflow-x-auto">
           <table className="w-full text-[13px] text-left border-collapse">

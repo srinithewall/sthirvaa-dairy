@@ -34,7 +34,7 @@ const monthLabel = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateStrin
 const rupees = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
 /** One card per month: total, a bar split by customer / direct / calf, and each part's rupees and litres. */
-export default function SalesMonthly({ sales }: { sales: Sale[] }) {
+export default function SalesMonthly({ sales, onChanged }: { sales: Sale[]; onChanged?: () => void }) {
   const [open, setOpen] = useState<{ month: string; key: string; label: string } | null>(null);
   const months = new Map<string, Map<string, Bucket & { order: number }>>();
   for (const s of sales) {
@@ -105,7 +105,7 @@ export default function SalesMonthly({ sales }: { sales: Sale[] }) {
       {open?.key === 'calf' && (
         <CalfBillBreakdown month={open.month}
           sales={sales.filter(s => s.date?.startsWith(open.month) && bucketOf(s).key === 'calf')}
-          onClose={() => setOpen(null)} />
+          onClose={() => setOpen(null)} onChanged={onChanged} />
       )}
       {open && open.key !== 'calf' && (
         <Breakdown title={`${open.label} · ${monthLabel(open.month)}`}

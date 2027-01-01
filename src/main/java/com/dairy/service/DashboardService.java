@@ -133,14 +133,15 @@ public class DashboardService {
         }
         dto.setProductionChartData(prodData);
 
-        // 5. Finance Chart Data (Last 6 Months)
+        // 5. Finance Chart Data (last 18 months; the chart scrolls back past the latest 6)
         Map<String, Double> revData = new LinkedHashMap<>();
         Map<String, Double> expData = new LinkedHashMap<>();
-        DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("MMM");
+        DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("MMM yy");
+        final int months = 18;
         
         // Read the whole six-month window once and bucket it by month. This loop used to issue
         // an income query and an expense query per month - twelve round trips for one chart.
-        LocalDate windowStart = today.minusMonths(5).withDayOfMonth(1);
+        LocalDate windowStart = today.minusMonths(months - 1).withDayOfMonth(1);
         LocalDate windowEnd = today.withDayOfMonth(today.lengthOfMonth());
 
         Map<YearMonth, Double> revByMonth = new HashMap<>();
@@ -155,7 +156,7 @@ public class DashboardService {
             expByMonth.merge(YearMonth.from(exp.getDate()), exp.getAmount() != null ? exp.getAmount() : 0.0, Double::sum);
         }
 
-        for (int i = 5; i >= 0; i--) {
+        for (int i = months - 1; i >= 0; i--) {
             LocalDate monthDate = today.minusMonths(i);
             YearMonth month = YearMonth.from(monthDate);
 

@@ -22,7 +22,18 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00');
  * Calf milk billed in one month, calf by calf: what she was fed each month (litres x that month's paid
  * rate), the day she turned 90 days (when the milk is paid for) and whether it is paid.
  */
-export default function CalfBillBreakdown({ month, sales, onClose }: { month: string; sales: CalfSale[]; onClose: () => void }) {
+export default function CalfBillBreakdown({ month, sales, onClose, onChanged }: { month: string; sales: CalfSale[]; onClose: () => void; onChanged?: () => void }) {
+  const [saving, setSaving] = useState<number | null>(null);
+  // Paid calf milk is booked as income today, so it shows in the dashboard's revenue
+  const setPaid = async (herdId: number, paid: boolean) => {
+    setSaving(herdId);
+    try {
+      await api.post('/milk-dispatch/calf-milk/status', null, { params: { herdId, month, paid } });
+      onChanged?.();
+    } finally {
+      setSaving(null);
+    }
+  };
   const [calves, setCalves] = useState<CalfRow[] | null>(null);
   const [rates, setRates] = useState<Record<string, number>>({});
   const [billDays, setBillDays] = useState(90);
@@ -97,7 +108,15 @@ export default function CalfBillBreakdown({ month, sales, onClose }: { month: st
                   </div>
                   <div className="text-right">
                     <div className="text-lg font-black text-brand-dark">{rupees(amount)}</div>
-                    <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${paid ? 'bg-green-100 text-brand' : 'bg-amber-100 text-[#7a4e08]'}`}>{paid ? 'PAID' : 'PENDING'}</span>
+                    {paid ? (
+                      <button onClick={() => setPaid(calf.herdId, false)} disabled={saving === calf.herdId} title="Tap to mark pending again"
+                        className="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold bg-green-100 text-brand disabled:opacity-50">✓ PAID</button>
+                    ) : (
+                      <button onClick={() => setPaid(calf.herdId, true)} disabled={saving === calf.herdId}
+                        className="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-brand text-white disabled:opacity-50">
+                        {saving === calf.herdId ? 'Saving…' : 'Mark paid'}
+                      </button>
+                    )}
                   </div>
                 </div>
 

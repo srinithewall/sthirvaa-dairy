@@ -71,6 +71,20 @@ public class MilkDispatchController {
                 "billingFrom", com.dairy.service.MilkSalesReconciler.CALF_SALES_FROM);
     }
 
+    @Autowired
+    private com.dairy.service.CalfMilkPaymentService calfMilkPaymentService;
+
+    /**
+     * POST /api/milk-dispatch/calf-milk/status?herdId=47&month=2026-12&paid=true - marks a calf's milk
+     * bills for the month paid (booked as CALF_MILK income today) or back to pending.
+     */
+    @PostMapping("/calf-milk/status")
+    public Map<String, Object> calfMilkStatus(@RequestParam Long herdId, @RequestParam String month,
+                                              @RequestParam boolean paid) {
+        int changed = calfMilkPaymentService.setPaid(herdId, month, paid, LocalDate.now());
+        return Map.of("changed", changed);
+    }
+
     /** GET /api/milk-dispatch/calves?from=2026-10-01&to=2027-01-01 - milk fed to each calf. */
     @GetMapping("/calves")
     public List<Map<String, Object>> calves(

@@ -75,13 +75,15 @@ public class MilkDispatchController {
     private com.dairy.service.CalfMilkPaymentService calfMilkPaymentService;
 
     /**
-     * POST /api/milk-dispatch/calf-milk/status?herdId=47&month=2026-12&paid=true - marks a calf's milk
-     * bills for the month paid (booked as CALF_MILK income today) or back to pending.
+     * POST /api/milk-dispatch/calf-milk/status?herdId=47&month=2026-12&paid=true&paidOn=2026-12-28 - marks
+     * a calf's milk bills for the month paid (booked as CALF_MILK income on paidOn, today if left out) or
+     * back to pending.
      */
     @PostMapping("/calf-milk/status")
     public Map<String, Object> calfMilkStatus(@RequestParam Long herdId, @RequestParam String month,
-                                              @RequestParam boolean paid) {
-        int changed = calfMilkPaymentService.setPaid(herdId, month, paid, LocalDate.now());
+                                              @RequestParam boolean paid,
+                                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate paidOn) {
+        int changed = calfMilkPaymentService.setPaid(herdId, month, paid, paidOn, LocalDate.now());
         return Map.of("changed", changed);
     }
 

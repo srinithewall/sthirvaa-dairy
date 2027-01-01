@@ -2,9 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import api, { formatImageUrl } from '@/lib/api';
-import { Milk, RefreshCw, X } from 'lucide-react';
+import { Milk, Pencil, RefreshCw, X } from 'lucide-react';
+import { useNotification } from '@/components/NotificationContext';
 
-interface CalfSale { herdId?: number | null; buyerName?: string | null; totalAmount: number; paymentStatus: string; }
+interface CalfSale { herdId?: number | null; buyerName?: string | null; totalAmount: number; paymentStatus: string; paidOn?: string | null; }
 interface CalfRow {
   herdId: number; animalName?: string; tagNumber?: string; imageUrl?: string | null; birthDate?: string;
   daily: { date: string; litres: number }[];
@@ -24,12 +25,19 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00');
  */
 export default function CalfBillBreakdown({ month, sales, onClose, onChanged }: { month: string; sales: CalfSale[]; onClose: () => void; onChanged?: () => void }) {
   const [saving, setSaving] = useState<number | null>(null);
-  // Paid calf milk is booked as income today, so it shows in the dashboard's revenue
-  const setPaid = async (herdId: number, paid: boolean) => {
+  const { showToast } = useNotification();
+  // The calf whose payment is being entered, and its date
+  const [paying, setPaying] = useState<{ herdId: number; date: string } | null>(null);
+  const today = ymd(new Date());
+  // Paid calf milk is booked as income on the payment date, so it counts in that month's revenue
+  const setPaid = async (herdId: number, paid: boolean, paidOn?: string) => {
     setSaving(herdId);
     try {
-      await api.post('/milk-dispatch/calf-milk/status', null, { params: { herdId, month, paid } });
+      await api.post('/milk-dispatch/calf-milk/status', null, { params: { herdId, month, paid, paidOn } });
+      setPaying(null);
       onChanged?.();
+    } catch (e: any) {
+      showToast(e?.response?.data?.message || "Couldn't save the payment", 'error');
     } finally {
       setSaving(null);
     }
@@ -76,6 +84,7 @@ export default function CalfBillBreakdown({ month, sales, onClose, onChanged }: 
       litres: lines.reduce((a, l) => a + l.litres, 0),
       amount: mine.reduce((a, s) => a + (s.totalAmount || 0), 0),
       paid: mine.length > 0 && mine.every(s => s.paymentStatus === 'PAID'),
+      paidOn: mine.map(s => s.paidOn || '').sort().pop() || null,
     };
   });
   const total = cards.reduce((a, c) => a + c.amount, 0);
@@ -94,7 +103,8 @@ export default function CalfBillBreakdown({ month, sales, onClose, onChanged }: 
         <div className="flex-1 overflow-auto p-4 space-y-3">
           {calves === null ? (
             <div className="flex items-center justify-center p-6 text-text3 text-sm"><RefreshCw size={16} className="animate-spin mr-2" /> Loading…</div>
-          ) : cards.map(({ calf, due, lines, litres, amount, paid }) => {
+          ) : cards.map(({ calf, due, lines, litres, amount, paid, paidOn }) => {
+            const editing = paying?.herdId === calf.herdId;
             const img = calf.imageUrl ? formatImageUrl(calf.imageUrl) : null;
             return (
               <div key={calf.herdId} className="rounded-xl border border-border-custom p-3">
@@ -109,20 +119,45 @@ export default function CalfBillBreakdown({ month, sales, onClose, onChanged }: 
                   <div className="text-right">
                     <div className="text-lg font-black text-brand-dark">{rupees(amount)}</div>
                     {paid ? (
-                      <button onClick={() => setPaid(calf.herdId, false)} disabled={saving === calf.herdId} title="Tap to mark pending again"
-                        className="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold bg-green-100 text-brand disabled:opacity-50">✓ PAID</button>
+                      <button onClick={() => setPaying(editing ? null : { herdId: calf.herdId, date: paidOn || today })} disabled={saving === calf.herdId}
+                        aria-expanded={editing} title="Change the payment"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-green-100 text-brand disabled:opacity-50">
+                        ✓ Paid{paidOn ? ` ${day(paidOn)}` : ''} <Pencil size={11} />
+                      </button>
                     ) : (
-                      <button onClick={() => setPaid(calf.herdId, true)} disabled={saving === calf.herdId}
+                      <button onClick={() => setPaying(editing ? null : { herdId: calf.herdId, date: today })} disabled={saving === calf.herdId}
+                        aria-expanded={editing}
                         className="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-brand text-white disabled:opacity-50">
-                        {saving === calf.herdId ? 'Saving…' : 'Mark paid'}
+                        Mark paid
                       </button>
                     )}
                   </div>
                 </div>
 
+                {editing && (
+                  <div className="mt-3 flex items-center gap-2 flex-wrap rounded-lg bg-surface2 p-2.5">
+                    <label className="flex items-center gap-2 text-[12px] font-bold text-text">
+                      Paid on
+                      <input type="date" value={paying!.date} max={today} onChange={e => setPaying({ herdId: calf.herdId, date: e.target.value })}
+                        className="px-2 py-1.5 bg-white border border-border-custom rounded-lg text-[13px] focus:outline-none focus:border-brand" />
+                    </label>
+                    <div className="flex gap-2 ml-auto">
+                      {paid && (
+                        <button onClick={() => setPaid(calf.herdId, false)} disabled={saving === calf.herdId}
+                          className="px-3 py-1.5 rounded-lg text-[12px] font-bold border border-border-custom bg-white text-text2 disabled:opacity-50">Not paid</button>
+                      )}
+                      <button onClick={() => setPaid(calf.herdId, true, paying!.date)}
+                        disabled={saving === calf.herdId || !paying!.date || paying!.date > today || (paid && paying!.date === paidOn)}
+                        className="px-3 py-1.5 rounded-lg text-[12px] font-bold bg-brand text-white disabled:opacity-50">
+                        {saving === calf.herdId ? 'Saving…' : 'Save'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {due && (
                   <div className="mt-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-sky-50 text-sky-700 text-[11px] font-bold">
-                    {billDays} days old on {day(due)} · payment due
+                    {billDays} days old on {day(due)}{paid ? '' : ' · payment due'}
                   </div>
                 )}
 

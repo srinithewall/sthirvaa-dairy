@@ -51,7 +51,7 @@ class CalfMilkPaymentServiceTest {
         when(saleRepository.findByItemNameOrderByIdAsc("Calf milk")).thenReturn(List.of(dec22, dec23, other));
         when(incomeRepository.findByCategoryAndDate("CALF_MILK", TODAY)).thenReturn(Optional.empty());
 
-        int changed = service.setPaid(47L, "2026-12", true, TODAY);
+        int changed = service.setPaid(47L, "2026-12", true, null, TODAY);
 
         assertThat(changed).isEqualTo(2);
         assertThat(dec22.getPaymentStatus()).isEqualTo("PAID");
@@ -62,6 +62,50 @@ class CalfMilkPaymentServiceTest {
         assertThat(income.getValue().getCategory()).isEqualTo("CALF_MILK");
         assertThat(income.getValue().getDate()).isEqualTo(TODAY);
         assertThat(income.getValue().getAmount()).isEqualTo(12639.0);
+    }
+
+    @Test
+    void aPickedDateBooksTheIncomeOnThatDay() {
+        LocalDate dec28 = LocalDate.of(2026, 12, 28);
+        Sale dec22 = bill(1, 47, "2026-12-22", 13068);
+        when(saleRepository.findByItemNameOrderByIdAsc("Calf milk")).thenReturn(List.of(dec22));
+        when(incomeRepository.findByCategoryAndDate(any(), any())).thenReturn(Optional.empty());
+
+        service.setPaid(47L, "2026-12", true, dec28, TODAY);
+
+        assertThat(dec22.getPaidOn()).isEqualTo(dec28);
+        ArgumentCaptor<Income> income = ArgumentCaptor.forClass(Income.class);
+        verify(incomeRepository).save(income.capture());
+        assertThat(income.getValue().getDate()).isEqualTo(dec28);
+    }
+
+    @Test
+    void changingTheDateOfAPaidBillMovesItsIncome() {
+        LocalDate dec28 = LocalDate.of(2026, 12, 28);
+        Sale dec22 = bill(1, 47, "2026-12-22", 13068);
+        dec22.setPaymentStatus("PAID");
+        dec22.setPaidOn(TODAY);
+        Income booked = new Income();
+        when(saleRepository.findByItemNameOrderByIdAsc("Calf milk")).thenReturn(List.of(dec22));
+        when(incomeRepository.findByCategoryAndDate("CALF_MILK", TODAY)).thenReturn(Optional.of(booked));
+        when(incomeRepository.findByCategoryAndDate("CALF_MILK", dec28)).thenReturn(Optional.empty());
+
+        assertThat(service.setPaid(47L, "2026-12", true, dec28, TODAY)).isEqualTo(1);
+
+        verify(incomeRepository).delete(booked);
+        ArgumentCaptor<Income> income = ArgumentCaptor.forClass(Income.class);
+        verify(incomeRepository).save(income.capture());
+        assertThat(income.getValue().getDate()).isEqualTo(dec28);
+        assertThat(income.getValue().getAmount()).isEqualTo(13068.0);
+        // Same date again: nothing to do
+        assertThat(service.setPaid(47L, "2026-12", true, dec28, TODAY)).isZero();
+    }
+
+    @Test
+    void aFutureDateIsRefused() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.setPaid(47L, "2026-12", true, TODAY.plusDays(2), TODAY));
+        verify(saleRepository, never()).save(any());
     }
 
     @Test
@@ -76,7 +120,7 @@ class CalfMilkPaymentServiceTest {
         when(saleRepository.findByItemNameOrderByIdAsc("Calf milk")).thenReturn(List.of(dec22));
         when(incomeRepository.findByCategoryAndDate("CALF_MILK", TODAY)).thenReturn(Optional.of(booked));
 
-        service.setPaid(47L, "2026-12", false, TODAY);
+        service.setPaid(47L, "2026-12", false, null, TODAY);
 
         assertThat(dec22.getPaymentStatus()).isEqualTo("PENDING");
         assertThat(dec22.getPaidOn()).isNull();

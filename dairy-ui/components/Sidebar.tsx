@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import api, { formatImageUrl } from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
 import { changelogData } from '@/lib/changelog';
+import { CARRY_WARN_KEY, carryWarnPercent } from '@/lib/carryWarning';
 
 interface SidebarItem {
   name: string;
@@ -72,6 +73,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
   const [isSavingSettings, setIsSavingSettings] = React.useState(false);
   // Settlement features (Settings → Settlement), stored by the backend.
   const [settleFeatures, setSettleFeatures] = React.useState<Record<string, boolean> | null>(null);
+  const [carryWarn, setCarryWarn] = React.useState('');
   // Module -> can view, from role_permissions. Until it loads, only the bank stays hidden.
   const [canView, setCanView] = React.useState<Record<string, boolean> | null>(null);
 
@@ -98,6 +100,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
 
       const featRes = await api.get('/settlement/features').catch(() => null);
       setSettleFeatures(featRes ? featRes.data : null);
+      setCarryWarn(String(await carryWarnPercent()));
     } catch (err) {
       console.error('Failed to fetch settings:', err);
     }
@@ -116,7 +119,17 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         settingValue: reminderStaffs,
         description: 'Comma-separated usernames/employee IDs of staff members who should receive notifications'
       });
-      if (settleFeatures) await api.put('/settlement/features', settleFeatures);
+      if (settleFeatures) {
+        await api.put('/settlement/features', settleFeatures);
+        const percent = Math.round(Number(carryWarn));
+        if (carryWarn !== '' && percent >= 0 && percent <= 100) {
+          await api.post('/settings', {
+            settingKey: CARRY_WARN_KEY,
+            settingValue: String(percent),
+            description: 'Warn when a carry-forward moves more than this percent of the expenses'
+          });
+        }
+      }
       showToast('Settings saved');
       setShowSettingsModal(false);
     } catch (err) {
@@ -546,6 +559,16 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                     </label>
                   ))}
                 </div>
+                {settleFeatures.carryForward && (
+                  <label className="flex items-center justify-between gap-3 pt-2 text-sm font-bold text-text">
+                    Carry forward warning above
+                    <span className="flex items-center gap-1">
+                      <input type="number" min={0} max={100} step={1} value={carryWarn} onChange={e => setCarryWarn(e.target.value)}
+                        className="w-20 px-2 py-1.5 border border-border-custom rounded-lg text-sm text-right focus:outline-none focus:border-brand" />
+                      %
+                    </span>
+                  </label>
+                )}
               </div>
             )}
           </div>

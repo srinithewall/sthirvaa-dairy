@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Ban, Check, ChevronLeft, ChevronRight, ClipboardCheck, Link2, ListTree, Lock, Undo2, Unlock, Wallet, Wand2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Ban, Check, ChevronLeft, ChevronRight, ClipboardCheck, Link2, ListTree, Lock, Undo2, Unlock, Wallet, Wand2, X } from 'lucide-react';
 import Link from 'next/link';
 import { openReview } from '@/components/MonthReviewModal';
 import api from '@/lib/api';
+import { carryWarnPercent } from '@/lib/carryWarning';
 
 /** The partner accounts for one month (see SettlementService): sides, carry-forwards, pay, meeting lock. */
 export interface Bill { id: number; date: string; category: string; description?: string | null; amount: number; group: string; feedType?: string | null }
@@ -112,8 +113,10 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
   const [carryAmt, setCarryAmt] = useState('');
   const [picked, setPicked] = useState<number[]>([]);
   const [expenseIn, setExpenseIn] = useState('');
+  /** The percent crossed, while asking before a large carry-forward. */
+  const [warnAt, setWarnAt] = useState<number | null>(null);
   const [view, setView] = useState<'HERD' | 'YOUNG'>('HERD');
-  useEffect(() => { setTick(false); setNotes(''); setBreakdown(null); setCarryAmt(''); setPicked([]); setExpenseIn(''); setPayConfirm(false); }, [sheet?.month]);
+  useEffect(() => { setTick(false); setNotes(''); setBreakdown(null); setCarryAmt(''); setPicked([]); setExpenseIn(''); setPayConfirm(false); setWarnAt(null); }, [sheet?.month]);
   if (!sheet) return null;
   const m = sheet.month;
   const locked = !!sheet.settled;
@@ -150,6 +153,16 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
     const n = Math.round(Number(amount) || 0);
     setPicked(n > 0 ? pickClosest(lefts, n) : []);
     if (n > 0) setBreakdown('EXPENSES');
+  };
+  const carryPicked = async () => {
+    setWarnAt(null);
+    if (await act(() => api.post(`/settlement/${m}/carry-bills`, { expenseIds: picked }))) { setPicked([]); setCarryAmt(''); setExpenseIn(''); }
+  };
+  // Ask first when this carry moves more than the Settings percent of the expenses still in the month.
+  const askThenCarry = async () => {
+    const percent = await carryWarnPercent();
+    if (pickedTotal * 100 > percent * lactation) setWarnAt(percent);
+    else await carryPicked();
   };
   const toggle = (id: number) => {
     const nextPicked = picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id];
@@ -362,7 +375,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
               )}
               {picked.length > 0 && !locked && carryOn && (
                 <button type="button" disabled={busy}
-                  onClick={async () => { if (await act(() => api.post(`/settlement/${m}/carry-bills`, { expenseIds: picked }))) { setPicked([]); setCarryAmt(''); setExpenseIn(''); } }}
+                  onClick={askThenCarry}
                   className="mt-2 w-full py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">
                   <ArrowRight size={14} /> {monthName(next)} <span className="tabular-nums">{rupees(pickedTotal)}</span> · {picked.length}
                 </button>
@@ -377,7 +390,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
           {((view === 'HERD' && feat('partnerShareLactation')) || (view === 'YOUNG' && feat('partnerShareHeifers'))) && (<>
           <button type="button" onClick={() => setShowPay(true)}
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text hover:border-brand">
-            <span>Partner Share</span><span className="tabular-nums">{shareNow > 0 ? rupees(shareNow) : ''}</span>
+            <span>Partner Share</span><span className="tabular-nums">{rupees(Math.max(0, shareNow))}</span>
           </button>
           {(() => {
             const balance = Math.max(0, shareNow) - (sheet.partnerPaid ?? 0);
@@ -464,6 +477,19 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
           {err && <div className="text-[12px] font-bold text-danger">{err}</div>}
         </div>
       </div>
+      {warnAt != null && (
+        <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={e => { e.stopPropagation(); setWarnAt(null); }}>
+          <div role="alertdialog" aria-label="Carry forward warning" className="bg-white w-full max-w-sm rounded-[24px] shadow-2xl p-6 space-y-4 text-center" onClick={e => e.stopPropagation()}>
+            <AlertTriangle size={28} className="mx-auto text-danger" />
+            <div className="text-[15px] font-black text-text">Are you sure you want to carry forward &gt;{warnAt}% of the outstanding amount?</div>
+            <div className="text-[20px] font-black text-text tabular-nums">{rupees(pickedTotal)} <span className="text-text3 text-[13px]">of {rupees(lactation)}</span></div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setWarnAt(null)} className="flex-1 py-2.5 rounded-lg border border-border-custom text-[13px] font-black text-text2">No</button>
+              <button type="button" disabled={busy} onClick={carryPicked} className="flex-1 py-2.5 rounded-lg bg-brand text-white text-[13px] font-black disabled:opacity-60">Yes</button>
+            </div>
+          </div>
+        </div>
+      )}
       {showPay && (
         <PayModal sheet={sheet} carrying={locked ? 0 : moving} profit={locked ? sheet.profit : profitAfter} share={shareNow} onClose={() => setShowPay(false)} />
       )}
@@ -516,9 +542,7 @@ function PayModal({ sheet, carrying, profit, share, onClose }: {
         <div className="border-t-2 border-text" />
         <Step label="Profit" value={profit} strong />
         <div className="border-t-2 border-text" />
-        {share > 0
-          ? <Step label={`Partner Share · ${Math.round(sheet.sharePercent)}%`} value={share} strong />
-          : <div className="flex justify-between py-1 text-[14px] font-black text-text"><span>Partner Share · {Math.round(sheet.sharePercent)}%</span><span /></div>}
+        <Step label={`Partner Share · ${Math.round(sheet.sharePercent)}%`} value={Math.max(0, share)} strong />
         </div>
       </div>
     </div>

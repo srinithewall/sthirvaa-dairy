@@ -29,6 +29,8 @@ public class TreatmentPlanController {
     private static final String SUPER_ADMIN_USERNAME = "srinivas";
     private static final Set<String> KINDS = Set.of(TreatmentPlanItem.HOME, TreatmentPlanItem.MEDICINE, TreatmentPlanItem.VET_IF);
 
+    private static final String ADDED_LATER = "DRY_DUNG";
+
     private final TreatmentPlanItemRepository repo;
     private final UserRepository users;
     private final ObjectMapper mapper;
@@ -76,11 +78,16 @@ public class TreatmentPlanController {
         return ResponseEntity.ok(repo.saveAll(saved));
     }
 
-    /** First open fills the table once: screens that ask at the same moment wait here instead of each seeding. */
+    /**
+     * First open fills the table once: screens that ask at the same moment wait here instead of each seeding.
+     * A problem added after that (ADDED_LATER) gets its starting plan when it has none; the rest stay as edited.
+     */
     private synchronized void seedIfEmpty() throws Exception {
-        if (repo.count() > 0) return;
+        boolean empty = repo.count() == 0;
+        if (!empty && !repo.findByProblem(ADDED_LATER).isEmpty()) return;
         try (InputStream in = new ClassPathResource("treatment_plans.json").getInputStream()) {
             List<TreatmentPlanItem> list = mapper.readValue(in, new TypeReference<>() { });
+            if (!empty) list.removeIf(i -> !ADDED_LATER.equals(i.getProblem()));
             list.forEach(i -> i.setId(null));
             repo.saveAll(list);
         }

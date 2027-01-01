@@ -1,6 +1,6 @@
 import type { ElementType } from 'react';
 import {
-  Droplets, Thermometer, UtensilsCrossed, Wind, Waves, Footprints, Bandage, Baby, CircleDot, Bone, Bug, HelpCircle,
+  Droplets, DropletOff, Thermometer, UtensilsCrossed, Wind, Waves, Footprints, Bandage, Baby, CircleDot, Bone, Bug, HelpCircle,
 } from 'lucide-react';
 
 /** One medicine course in a case (server: TreatmentDose). */
@@ -38,6 +38,7 @@ export const PROBLEMS: { key: string; label: string; icon: ElementType; color: s
   { key: 'OFF_FEED', label: 'Off feed', icon: UtensilsCrossed, color: 'bg-amber-100 text-amber-800' },
   { key: 'BLOAT', label: 'Bloat', icon: Wind, color: 'bg-lime-100 text-lime-800' },
   { key: 'DIARRHOEA', label: 'Loose dung', icon: Waves, color: 'bg-yellow-100 text-yellow-800' },
+  { key: 'DRY_DUNG', label: 'Dry dung (pellets)', icon: DropletOff, color: 'bg-stone-200 text-stone-800' },
   { key: 'LAMENESS', label: 'Lameness', icon: Footprints, color: 'bg-sky-100 text-sky-800' },
   { key: 'WOUND', label: 'Wound', icon: Bandage, color: 'bg-red-100 text-red-800' },
   { key: 'CALVING', label: 'Calving trouble', icon: Baby, color: 'bg-violet-100 text-violet-800' },

@@ -41,6 +41,7 @@ public class TreatmentService {
         PROBLEMS.put("OFF_FEED", "Off feed");
         PROBLEMS.put("BLOAT", "Bloat");
         PROBLEMS.put("DIARRHOEA", "Loose dung");
+        PROBLEMS.put("DRY_DUNG", "Dry dung (pellets)");
         PROBLEMS.put("LAMENESS", "Lameness");
         PROBLEMS.put("WOUND", "Wound");
         PROBLEMS.put("CALVING", "Calving trouble");

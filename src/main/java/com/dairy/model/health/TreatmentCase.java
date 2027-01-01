@@ -31,7 +31,7 @@ public class TreatmentCase {
     @Column(name = "herd_id", nullable = false)
     private Long herdId;
 
-    /** MASTITIS, FEVER, OFF_FEED, BLOAT, DIARRHOEA, LAMENESS, WOUND, CALVING, PLACENTA, MILK_FEVER, SKIN, OTHER. */
+    /** MASTITIS, FEVER, OFF_FEED, BLOAT, DIARRHOEA, DRY_DUNG, LAMENESS, WOUND, CALVING, PLACENTA, MILK_FEVER, SKIN, OTHER. */
     @Column(nullable = false, length = 30)
     private String problem;
 

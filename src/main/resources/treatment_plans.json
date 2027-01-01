@@ -68,6 +68,85 @@
   "sortOrder": 9
  },
  {
+  "problem": "DRY_DUNG",
+  "kind": "HOME",
+  "name": "Plenty of clean water",
+  "how": "Fresh water in front of her all day; offer a bucket every few hours",
+  "timesPerDay": 4,
+  "days": 3,
+  "sortOrder": 1
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "HOME",
+  "name": "Homemade ORS",
+  "how": "5 L clean water + 2 tsp salt + 100 g jaggery, to drink",
+  "timesPerDay": 3,
+  "days": 3,
+  "sortOrder": 2
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "HOME",
+  "name": "More green fodder",
+  "how": "Fresh greens; less dry straw until the dung is soft",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 3
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "MEDICINE",
+  "name": "Electrolyte powder",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 4
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "MEDICINE",
+  "name": "Rumen stimulant",
+  "timesPerDay": 2,
+  "days": 3,
+  "sortOrder": 5
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "VET_IF",
+  "name": "No dung for a day",
+  "sortOrder": 6
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "VET_IF",
+  "name": "Not drinking, or eyes look sunken",
+  "sortOrder": 7
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "VET_IF",
+  "name": "Stops eating or chewing cud",
+  "sortOrder": 8
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "VET_IF",
+  "name": "Belly swollen, or straining with pain",
+  "sortOrder": 9
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "VET_IF",
+  "name": "Blood or mucus in the dung",
+  "sortOrder": 10
+ },
+ {
+  "problem": "DRY_DUNG",
+  "kind": "VET_IF",
+  "name": "No better in 2 days",
+  "sortOrder": 11
+ },
+ {
   "problem": "FEVER",
   "kind": "HOME",
   "name": "Cool down",

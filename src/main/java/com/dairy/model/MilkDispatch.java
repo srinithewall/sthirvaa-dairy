@@ -58,6 +58,13 @@ public class MilkDispatch {
     public String getDeliveryLocation() { return deliveryLocation; }
     public void setDeliveryLocation(String deliveryLocation) { this.deliveryLocation = deliveryLocation; }
 
+    /** Who bought it, for a Direct Selling (walk-in) sale; optional. */
+    @Column(name = "buyer_name", length = 80)
+    private String buyerName;
+
+    public String getBuyerName() { return buyerName; }
+    public void setBuyerName(String buyerName) { this.buyerName = buyerName; }
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

@@ -18,11 +18,48 @@ public class MilkDispatchController {
     @Autowired
     private MilkDispatchService service;
 
+    @Autowired
+    private com.dairy.service.MilkSalesReconciler salesReconciler;
+
+    /**
+     * POST /api/milk-dispatch/reconcile-sales?apply=false - brings the Sales list in line with dispatches
+     * (one milk sale per customer per day). apply=false previews: counts and the rows it would remove.
+     */
+    @PostMapping("/reconcile-sales")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Object> reconcileSales(
+        @RequestParam(defaultValue = "false") boolean apply,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate calvesFrom) {
+        var r = salesReconciler.reconcileRange(from != null ? from : LocalDate.of(2026, 1, 1),
+                to != null ? to : LocalDate.now(), apply, calvesFrom);
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("applied", apply);
+        out.put("created", r.created);
+        out.put("addedAmount", r.addedAmount);
+        out.put("updated", r.updated);
+        out.put("removed", r.removed);
+        out.put("removedAmount", r.removedAmount);
+        out.put("paidWithoutDelivery", r.orphans);
+        out.put("removedRows", r.removedRows);
+        return out;
+    }
+
     /** GET /api/milk-dispatch/by-date?date=2026-04-18 */
     @GetMapping("/by-date")
     public List<MilkDispatch> getByDate(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return service.getByDate(date);
+    }
+
+    /** GET /api/milk-dispatch/calves?from=2026-10-01&to=2027-01-01 - milk fed to each calf. */
+    @GetMapping("/calves")
+    public List<Map<String, Object>> calves(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        LocalDate end = to != null ? to : LocalDate.now();
+        return service.calfFeeding(from != null ? from : end.minusDays(365), end);
     }
 
     /**

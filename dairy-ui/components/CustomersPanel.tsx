@@ -36,7 +36,8 @@ export default function CustomersPanel() {
     setLoading(true);
     try {
       const [c, s] = await Promise.all([api.get('/customers'), api.get('/customers/price-slabs')]);
-      setCustomers(c.data);
+      // Calf Feeding is the in-house customer calf milk is listed under; not a real buyer
+      setCustomers((c.data || []).filter((x: Customer) => !/^calf feeding$/i.test(x.name ?? '')));
       setSlabs(s.data || {});
     } catch {
       showToast('Could not load customers', 'error');

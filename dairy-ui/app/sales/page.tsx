@@ -7,6 +7,8 @@ import { Plus, IndianRupee, Printer, Pencil, Trash2, Search, Filter } from 'luci
 import { useNotification } from '@/components/NotificationContext';
 import SaleModal from '@/components/SaleModal';
 import CustomersPanel from '@/components/CustomersPanel';
+import CalfMilkPanel from '@/components/CalfMilkPanel';
+import SalesMonthly from '@/components/SalesMonthly';
 
 interface Sale {
   id: number;
@@ -16,6 +18,7 @@ interface Sale {
   totalAmount: number;
   date: string;
   paymentStatus: string;
+  buyerName?: string | null;
   customer?: {
     id: number;
     name: string;
@@ -27,7 +30,8 @@ export default function SalesPage() {
   const [sales, setSales] = useState<Sale[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [tab, setTab] = useState<'sales' | 'customers'>('sales');
+  const [view, setView] = useState<'daily' | 'monthly'>('daily');
+  const [tab, setTab] = useState<'sales' | 'customers' | 'calves'>('sales');
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
@@ -61,13 +65,29 @@ export default function SalesPage() {
     }, 'danger');
   };
 
-  const filteredSales = sales.filter(s => 
+  const filteredSales = [...sales].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id).filter(s => 
     s.itemName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    s.customer?.name?.toLowerCase().includes(searchQuery.toLowerCase())
+    s.customer?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    s.buyerName?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const totalRevenue = sales.reduce((acc, s) => acc + s.totalAmount, 0);
-  const totalLiters = sales.filter(s => s.itemName?.toLowerCase().includes('milk')).reduce((acc, s) => acc + s.quantity, 0);
+  // Each day's total, shown on the day's header row
+  const dayTotals = new Map<string, { amount: number; litres: number; count: number }>();
+  filteredSales.forEach(s => {
+    const t = dayTotals.get(s.date) || { amount: 0, litres: 0, count: 0 };
+    t.amount += s.totalAmount || 0;
+    if (s.itemName?.toLowerCase().includes('milk')) t.litres += s.quantity || 0;
+    t.count++;
+    dayTotals.set(s.date, t);
+  });
+  const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
+  // This month, like the dashboard
+  const monthKey = new Date().toISOString().slice(0, 7);
+  const monthSales = sales.filter(s => s.date?.startsWith(monthKey));
+  // Calf milk is the farm's own use, valued for the books: not revenue, so the card matches the dashboard
+  const totalRevenue = monthSales.filter(s => s.itemName !== 'Calf milk').reduce((acc, s) => acc + s.totalAmount, 0);
+  const totalLiters = monthSales.filter(s => s.itemName?.toLowerCase().includes('milk') && s.itemName !== 'Calf milk').reduce((acc, s) => acc + s.quantity, 0);
   const pendingAmount = sales.filter(s => s.paymentStatus !== 'PAID').reduce((acc, s) => acc + s.totalAmount, 0);
 
   return (
@@ -77,10 +97,10 @@ export default function SalesPage() {
           <h1 className="text-2xl font-bold text-text tracking-tight">Sales & Distribution</h1>
           <p className="text-[13px] text-text3 mt-1">Tracking revenue from Milk, Dung, and other products</p>
           <div className="inline-flex bg-white border border-border-custom rounded-lg p-0.5 mt-3 shadow-sm">
-            {(['sales', 'customers'] as const).map(t => (
+            {(['sales', 'calves', 'customers'] as const).map(t => (
               <button key={t} onClick={() => setTab(t)}
                 className={`px-4 py-1.5 rounded-md text-[12px] font-bold capitalize transition-colors ${tab === t ? 'bg-brand text-white' : 'text-text3 hover:text-brand'}`}>
-                {t === 'customers' ? 'Customers & Prices' : 'Sales'}
+                {t === 'customers' ? 'Customers & Prices' : t === 'calves' ? 'Calf Milk' : 'Sales'}
               </button>
             ))}
           </div>
@@ -109,18 +129,18 @@ export default function SalesPage() {
         </div>}
       </div>
 
-      {tab === 'customers' ? <CustomersPanel /> : <>
+      {tab === 'customers' ? <CustomersPanel /> : tab === 'calves' ? <CalfMilkPanel /> : <>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="bg-brand-dark text-white p-5 rounded-radius-custom-lg shadow-lg relative overflow-hidden group">
           <IndianRupee size={40} className="absolute -right-2 -bottom-2 text-white/10 group-hover:scale-110 transition-transform" />
-          <div className="text-[11px] opacity-70 uppercase font-bold tracking-wider mb-1">Total Revenue</div>
+          <div className="text-[11px] opacity-70 uppercase font-bold tracking-wider mb-1">This Month Revenue</div>
           <div className="text-2xl font-black">₹{totalRevenue.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
         </div>
         <div className="bg-white p-5 rounded-radius-custom-lg border border-border-custom card-shadow relative overflow-hidden group">
-          <div className="text-[11px] text-text3 uppercase font-bold tracking-wider mb-1">Liters Sold</div>
+          <div className="text-[11px] text-text3 uppercase font-bold tracking-wider mb-1">Litres Sold This Month</div>
           <div className="text-2xl font-black text-brand">
-             {totalLiters.toLocaleString()} L
+             {Math.round(totalLiters).toLocaleString('en-IN')} L
           </div>
           <div className="absolute top-4 right-4 text-brand/10 group-hover:scale-110 transition-transform">
              <ShoppingBagIcon />
@@ -134,6 +154,16 @@ export default function SalesPage() {
         </div>
       </div>
 
+      <div className="inline-flex bg-white border border-border-custom rounded-lg p-0.5 mb-3 shadow-sm">
+        {(['daily', 'monthly'] as const).map(v => (
+          <button key={v} onClick={() => setView(v)}
+            className={`px-4 py-1.5 rounded-md text-[12px] font-bold capitalize transition-colors ${view === v ? 'bg-brand text-white' : 'text-text3 hover:text-brand'}`}>
+            {v}
+          </button>
+        ))}
+      </div>
+
+      {view === 'monthly' ? <SalesMonthly sales={filteredSales} /> :
       <div className="bg-white rounded-radius-custom-lg border border-border-custom overflow-hidden card-shadow">
         <div className="overflow-x-auto">
           <table className="w-full text-[13px] text-left border-collapse">
@@ -154,10 +184,23 @@ export default function SalesPage() {
                 <tr><td colSpan={8} className="p-8 text-center text-text3 italic">Fetching transactions...</td></tr>
               ) : filteredSales.length === 0 ? (
                 <tr><td colSpan={8} className="p-8 text-center text-text3 italic">No sales records found.</td></tr>
-              ) : filteredSales.map((sale) => (
-                <tr key={sale.id} className="border-b border-border-custom hover:bg-surface2 transition-colors last:border-0">
+              ) : filteredSales.map((sale, i) => (
+                <React.Fragment key={sale.id}>
+                {(i === 0 || filteredSales[i - 1].date !== sale.date) && (() => {
+                  const t = dayTotals.get(sale.date)!;
+                  return (
+                    <tr className="bg-brand/5 border-b border-border-custom">
+                      <td colSpan={3} className="px-4 py-2 font-black text-brand-dark text-[12px]">{dayLabel(sale.date)}</td>
+                      <td className="px-4 py-2 text-center font-bold text-text2 text-[12px]">{Math.round(t.litres * 10) / 10} L</td>
+                      <td />
+                      <td className="px-4 py-2 text-center font-black text-brand-dark">₹{Math.round(t.amount).toLocaleString('en-IN')}</td>
+                      <td colSpan={2} className="px-4 py-2 text-right text-[11px] text-text3 font-bold">{t.count} {t.count === 1 ? 'sale' : 'sales'}</td>
+                    </tr>
+                  );
+                })()}
+                <tr className="border-b border-border-custom hover:bg-surface2 transition-colors last:border-0">
                   <td className="p-4 text-text3">{sale.date}</td>
-                  <td className="p-4 font-bold text-text">{sale.customer?.name || 'Walk-in'}</td>
+                  <td className="p-4 font-bold text-text">{sale.customer?.name || 'Walk-in'}{sale.buyerName && <div className="text-[11px] font-semibold text-text3">{sale.buyerName}</div>}</td>
                   <td className="p-4 font-bold text-text">{sale.itemName}</td>
                   <td className="p-4 text-center">{sale.quantity}</td>
                   <td className="p-4 text-center text-text2">₹{Math.round(sale.price)}</td>
@@ -191,11 +234,12 @@ export default function SalesPage() {
                     </div>
                   </td>
                 </tr>
+                </React.Fragment>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
 
       </>}
 

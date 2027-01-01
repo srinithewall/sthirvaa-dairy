@@ -49,6 +49,7 @@ class AmcsCollectionServiceTest {
     @Mock private MilkDispatchRepository dispatchRepository;
     @Mock private CustomerRepository customerRepository;
     @Mock private IncomeRepository incomeRepository;
+    @Mock private MilkSalesReconciler salesReconciler;
 
     private AmcsCollectionService service;
     private Customer kmf;
@@ -58,6 +59,7 @@ class AmcsCollectionServiceTest {
     void setUp() {
         service = new AmcsCollectionService();
         ReflectionTestUtils.setField(service, "collectionRepository", collectionRepository);
+        ReflectionTestUtils.setField(service, "salesReconciler", salesReconciler);
         ReflectionTestUtils.setField(service, "dispatchRepository", dispatchRepository);
         ReflectionTestUtils.setField(service, "customerRepository", customerRepository);
         ReflectionTestUtils.setField(service, "incomeRepository", incomeRepository);
@@ -298,5 +300,11 @@ class AmcsCollectionServiceTest {
         List<String> rejected = (List<String>) out.get("rejected");
         assertEquals(2, rejected.size());
         assertTrue(rejected.get(0).contains("shiftCode"));
+    }
+
+    @Test
+    void syncedShiftUpdatesTheSalesList() {
+        service.recalculateDailyIncome(java.time.LocalDate.of(2026, 12, 20));
+        org.mockito.Mockito.verify(salesReconciler).reconcile(java.time.LocalDate.of(2026, 12, 20));
     }
 }

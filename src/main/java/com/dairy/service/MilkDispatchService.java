@@ -23,8 +23,48 @@ public class MilkDispatchService {
     @Autowired private MilkDispatchRepository dispatchRepository;
     @Autowired private CustomerRepository customerRepository;
     @Autowired private IncomeRepository incomeRepository;
-    @Autowired private SaleRepository saleRepository;
+    @Autowired private MilkSalesReconciler salesReconciler;
     @Autowired private CustomerPricingService pricingService;
+    @Autowired private com.dairy.repo.HerdRepository herdRepository;
+    @Autowired private MilkProjectionService projectionService;
+
+    /**
+     * Milk fed to each calf (CALF dispatches) between two dates: total litres, days fed, average a day,
+     * last feed, the litres for each day, and what that milk would have fetched at the farm's paid rate.
+     */
+    public List<Map<String, Object>> calfFeeding(LocalDate from, LocalDate to) {
+        Map<Long, java.util.TreeMap<LocalDate, Double>> byCalf = new java.util.HashMap<>();
+        for (MilkDispatch d : dispatchRepository.findByDateBetween(from, to)) {
+            if (!"CALF".equalsIgnoreCase(d.getDispatchType()) || d.getHerdId() == null
+                    || d.getQuantity() == null || d.getQuantity() <= 0) continue;
+            byCalf.computeIfAbsent(d.getHerdId(), k -> new java.util.TreeMap<>()).merge(d.getDate(), d.getQuantity(), Double::sum);
+        }
+        double rate = projectionService.paidPricePerLitre();
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        byCalf.forEach((herdId, days) -> {
+            double total = days.values().stream().mapToDouble(Double::doubleValue).sum();
+            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("herdId", herdId);
+            herdRepository.findById(herdId).ifPresent(h -> {
+                row.put("animalName", h.getAnimalName());
+                row.put("tagNumber", h.getTagNumber());
+                row.put("imageUrl", h.getImageUrl());
+                row.put("birthDate", h.getBirthDate());
+            });
+            row.put("totalLitres", Math.round(total * 10) / 10.0);
+            row.put("daysFed", days.size());
+            row.put("avgPerDay", Math.round(total / days.size() * 10) / 10.0);
+            row.put("firstFed", days.firstKey());
+            row.put("lastFed", days.lastKey());
+            row.put("value", Math.round(total * rate));
+            List<Map<String, Object>> daily = new java.util.ArrayList<>();
+            days.forEach((date, litres) -> daily.add(Map.of("date", date, "litres", Math.round(litres * 10) / 10.0)));
+            row.put("daily", daily);
+            out.add(row);
+        });
+        out.sort((a, b) -> Double.compare((Double) b.get("totalLitres"), (Double) a.get("totalLitres")));
+        return out;
+    }
 
     public List<MilkDispatch> getByDate(LocalDate date) {
         return dispatchRepository.findByDate(date);
@@ -50,15 +90,6 @@ public class MilkDispatchService {
             dispatchRepository.deleteByDate(date);
         } else {
             dispatchRepository.deleteByDateAndShift(date, shift);
-        }
-
-        // The sales this session made last time it was saved, per customer, oldest first. Saving the
-        // session again updates them row for row instead of adding a second set.
-        String item = "Milk (" + shift + ")";
-        Map<Long, java.util.Deque<Sale>> previousSales = new java.util.HashMap<>();
-        for (Sale s : saleRepository.findByDateAndItemNameOrderByIdAsc(date, item)) {
-            if (s.getCustomer() == null) continue;
-            previousSales.computeIfAbsent(s.getCustomer().getId(), k -> new java.util.ArrayDeque<>()).add(s);
         }
 
         // Save new dispatches
@@ -95,6 +126,11 @@ public class MilkDispatchService {
                 d.setDeliveryRate(Math.max(0, Math.min(delivery, rate)));
                 Object spot = e.get("deliveryLocation");
                 if (spot != null && !spot.toString().isBlank()) d.setDeliveryLocation(spot.toString().trim());
+                Object buyer = e.get("buyerName");
+                if (buyer != null && !buyer.toString().isBlank()) {
+                    String name = buyer.toString().trim();
+                    d.setBuyerName(name.length() > 80 ? name.substring(0, 80) : name);
+                }
             }
             if ("CALF".equals(type)) {
                 Object herdIdObj = e.get("herdId");
@@ -107,28 +143,10 @@ public class MilkDispatchService {
             d.setTotalAmount(qty * rate);
             dispatchRepository.save(d);
 
-            // The Sales module's record of a customer dispatch: last save's sale for this customer
-            // updated in place (its payment status kept), else a new pending one.
-            if ("CUSTOMER".equals(type)) {
-                java.util.Deque<Sale> mine = previousSales.get(d.getCustomer().getId());
-                Sale sale = mine != null && !mine.isEmpty() ? mine.poll() : new Sale();
-                sale.setDate(d.getDate());
-                sale.setItemName(item);
-                sale.setQuantity(d.getQuantity());
-                sale.setPrice(d.getRatePerLitre());
-                sale.setTotalAmount(d.getTotalAmount());
-                sale.setCustomer(d.getCustomer());
-                if (sale.getPaymentStatus() == null) sale.setPaymentStatus("PENDING"); // Default to pending for distribution
-                saleRepository.save(sale);
-            }
         }
 
-        // Sales for deliveries no longer in the session go too - unless already paid.
-        for (java.util.Deque<Sale> left : previousSales.values()) {
-            for (Sale s : left) {
-                if (!"PAID".equalsIgnoreCase(s.getPaymentStatus())) saleRepository.delete(s);
-            }
-        }
+        // The Sales list: one milk sale per customer for the day, matching these dispatches
+        salesReconciler.reconcile(date);
 
         // Recalculate daily income from all dispatches on this date
         Double totalRevenue = dispatchRepository.sumRevenueByDate(date);

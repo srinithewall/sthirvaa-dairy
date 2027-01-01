@@ -6,6 +6,9 @@ import api from '@/lib/api';
 import { useNotification } from '@/components/NotificationContext';
 import { PriceSlab, quote } from '@/lib/customerPricing';
 
+/** Calves are fed milk until this age (days). */
+const CALF_MILK_DAYS = 120;
+
 interface Customer { id: number; name: string; defaultRate: number; }
 interface Calf { id: number; animalName?: string; tagNumber?: string; }
 
@@ -21,6 +24,8 @@ interface DispatchRow {
   deliveryRate: string;
   /** Where it was delivered, shown on the customer's bill. */
   deliveryLocation?: string;
+  /** Who bought it, for Direct Selling; optional. */
+  buyerName?: string;
   /** Rate typed by hand: litres no longer re-price it. null = a saved row not yet compared with the price list. */
   rateManual: boolean | null;
 }
@@ -104,7 +109,7 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
   useEffect(() => {
     api.get('/customers').then(r => {
       const list: Customer[] = r.data;
-      setCustomers(list);
+      setCustomers(list.filter((c: Customer) => !/^calf feeding$/i.test(c.name ?? '')));
       if (list.length > 0) {
         setRows(prev => prev.map(row =>
           row.dispatchType === 'CUSTOMER' && row.customerId === null
@@ -117,6 +122,10 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
   }, []);
 
   /** The customer's own price for this many litres. */
+  /** Direct Selling is the walk-in customer: its rows can name the buyer. */
+  const isDirect = (customerId: number | null) =>
+    customerId != null && /direct/i.test(customers.find(c => c.id === customerId)?.name ?? '');
+
   const priceFor = (customerId: number | null, litres: number) =>
     quote(customers.find(c => c.id === customerId), customerId != null ? slabs?.[customerId] : undefined, litres);
 
@@ -141,7 +150,7 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
     });
   }, [slabs, customers, rows]);
 
-  // Calves still on milk: animals on the farm born less than 100 days ago.
+  // Calves still on milk: animals on the farm born less than 120 days ago.
   useEffect(() => {
     api.get('/herds').then(r => {
       const all: any[] = r.data?.herds || r.data || [];
@@ -149,7 +158,7 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
       const ageDays = (iso: string) => Math.floor((today.getTime() - new Date(iso + 'T00:00:00').getTime()) / 86400000);
       setCalves(all
         .filter(h => h.status !== 'DISPOSED' && !['CHICKEN', 'DUCK', 'FISH', 'QUAIL'].includes(h.animalType)
-          && h.birthDate && ageDays(h.birthDate) >= 0 && ageDays(h.birthDate) < 100)
+          && h.birthDate && ageDays(h.birthDate) >= 0 && ageDays(h.birthDate) < CALF_MILK_DAYS)
         .sort((a, b) => (a.animalName || a.tagNumber || '').localeCompare(b.animalName || b.tagNumber || '')));
     }).catch(() => {});
   }, []);
@@ -169,6 +178,7 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
           ratePerLitre: String(Math.round((d.ratePerLitre ?? 0) * 100) / 100),
           deliveryRate: String(d.deliveryRate ?? 0),
           deliveryLocation: d.deliveryLocation ?? '',
+          buyerName: d.buyerName ?? '',
           rateManual: d.dispatchType === 'CUSTOMER' ? null : true,
         })));
       } else {
@@ -258,6 +268,7 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
         // The delivery part of the customer's price for these litres (the backend caps it at the rate).
         deliveryRate: r.dispatchType === 'CUSTOMER' ? priceFor(r.customerId, parseFloat(r.quantity)).deliveryRate : undefined,
         deliveryLocation: r.dispatchType === 'CUSTOMER' && r.deliveryLocation?.trim() ? r.deliveryLocation.trim() : undefined,
+        buyerName: r.dispatchType === 'CUSTOMER' && isDirect(r.customerId) && r.buyerName?.trim() ? r.buyerName.trim() : undefined,
       }));
     if (!payload.length) { showToast('Enter at least one quantity.', 'warning'); return; }
     if (overAllocated) { showToast('Over-allocated! Please fix quantities.', 'error'); return; }
@@ -390,6 +401,19 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
                   </div>
                 )}
 
+                {/* Walk-in buyer's name, for Direct Selling only */}
+                {isCust && isDirect(row.customerId) && (
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={row.buyerName ?? ''}
+                    onChange={e => setRow(row.key, { buyerName: e.target.value })}
+                    placeholder="Buyer name (optional)"
+                    aria-label="Buyer name"
+                    className="mb-3 w-full px-3 py-2 text-[13px] border border-border-custom rounded-xl"
+                  />
+                )}
+
                 {/* Calf picker */}
                 {isCalf && (
                   <div className="relative mb-3">
@@ -398,7 +422,7 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
                       onChange={e => setRow(row.key, { herdId: e.target.value ? Number(e.target.value) : null })}
                       className="w-full text-[14px] font-semibold border border-sky-200 rounded-xl px-3 py-2.5 bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-sky-400 pr-8"
                     >
-                      {calves.length === 0 && <option value="">No calves under 100 days</option>}
+                      {calves.length === 0 && <option value="">No calves under {CALF_MILK_DAYS} days</option>}
                       {calves.map(c => (
                         <option key={c.id} value={c.id}
                           disabled={c.id !== row.herdId && rows.some(r => r.dispatchType === 'CALF' && r.herdId === c.id)}>

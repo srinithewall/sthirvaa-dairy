@@ -36,6 +36,9 @@ public class AmcsCollectionService {
 
     private static final double EPSILON = 1e-9;
 
+    @Autowired
+    private MilkSalesReconciler salesReconciler;
+
     @Autowired private AmcsCollectionRepository collectionRepository;
     @Autowired private MilkDispatchRepository dispatchRepository;
     @Autowired private CustomerRepository customerRepository;
@@ -173,7 +176,7 @@ public class AmcsCollectionService {
     }
 
     /** Same upsert MilkDispatchService does after a dispatch session, for the dates we touched. */
-    private void recalculateDailyIncome(LocalDate date) {
+    void recalculateDailyIncome(LocalDate date) {
         Double total = dispatchRepository.sumRevenueByDate(date);
         if (total == null) total = 0.0;
 
@@ -183,6 +186,8 @@ public class AmcsCollectionService {
         income.setAmount(total);
         income.setDescription(String.format("Milk sales revenue for %s", date));
         incomeRepository.save(income);
+        // The society's shifts appear in the Sales list too, not only in income
+        salesReconciler.reconcile(date);
     }
 
     private Customer resolveCustomer() {

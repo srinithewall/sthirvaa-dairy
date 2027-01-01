@@ -148,14 +148,14 @@ export default function DashboardPage() {
 
   const finChartRef = React.useRef<any>(null);
   const overlayRef = React.useRef<HTMLDivElement>(null);
-  // Revenue vs Expense scrolls sideways; start at the latest months
-  const finScrollRef = React.useRef<HTMLDivElement>(null);
+  // Revenue vs Expense shows 6 months at a time; the slider under it moves back (0 = latest)
+  const FIN_WINDOW = 6;
+  const [finBack, setFinBack] = useState(0);
   const [finHidden, setFinHidden] = useState<{ rev: boolean; exp: boolean }>({ rev: false, exp: false });
   const finMonths = data ? Object.keys(data.revenueChartData || {}).length : 0;
-  useEffect(() => {
-    const el = finScrollRef.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [finMonths]);
+  const finMaxBack = Math.max(0, finMonths - FIN_WINDOW);
+  const finEnd = finMonths - Math.min(finBack, finMaxBack);
+  const finStart = Math.max(0, finEnd - FIN_WINDOW);
 
   const profitLossPlugin = {
     id: 'profitLossOverlay',
@@ -355,11 +355,11 @@ export default function DashboardPage() {
   };
 
   const finChartData = {
-    labels: Object.keys(data.revenueChartData),
+    labels: Object.keys(data.revenueChartData).slice(finStart, finEnd),
     datasets: [
       {
         label: 'Revenue',
-        data: Object.values(data.revenueChartData),
+        data: Object.values(data.revenueChartData).slice(finStart, finEnd),
         borderColor: '#2D6A4F',
         tension: 0.4,
         fill: true,
@@ -368,7 +368,7 @@ export default function DashboardPage() {
       },
       {
         label: 'Expense',
-        data: Object.values(data.expenseChartData),
+        data: Object.values(data.expenseChartData).slice(finStart, finEnd),
         borderColor: '#F7B731',
         tension: 0.4,
         pointStyle: 'circle',
@@ -759,8 +759,7 @@ export default function DashboardPage() {
               ))}
             </div>
           </div>
-          <div ref={finScrollRef} className="overflow-x-auto pb-1">
-          <div className="h-[220px] relative" style={{ width: `${Math.max(100, Object.keys(data.revenueChartData).length / 6 * 100)}%` }}>
+          <div className="h-[220px] relative">
             <Line 
               ref={finChartRef}
               data={finChartData} 
@@ -777,7 +776,17 @@ export default function DashboardPage() {
             />
             <div ref={overlayRef} className="absolute inset-0 pointer-events-none" />
           </div>
-          </div>
+          {finMaxBack > 0 && (
+            <div className="flex items-center gap-2 mt-3">
+              <button onClick={() => setFinBack(b => Math.min(finMaxBack, b + 1))} disabled={finBack >= finMaxBack}
+                className="w-7 h-7 rounded-full bg-gray-50 text-text font-bold disabled:opacity-30" aria-label="Earlier month">‹</button>
+              <input type="range" min={0} max={finMaxBack} value={finMaxBack - Math.min(finBack, finMaxBack)}
+                onChange={e => setFinBack(finMaxBack - Number(e.target.value))}
+                className="flex-1 accent-[#2D6A4F]" aria-label="Move through months" />
+              <button onClick={() => setFinBack(b => Math.max(0, b - 1))} disabled={finBack <= 0}
+                className="w-7 h-7 rounded-full bg-gray-50 text-text font-bold disabled:opacity-30" aria-label="Later month">›</button>
+            </div>
+          )}
         </div>
       </div>
 

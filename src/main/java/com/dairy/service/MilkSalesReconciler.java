@@ -30,6 +30,8 @@ public class MilkSalesReconciler {
     static final String CALF_ITEM = "Calf milk";
     /** Calf milk is paid for when the calf is this many days old. */
     public static final int CALF_BILL_DAYS = 90;
+    /** Milk a calf is fed in her first days (colostrum, or suckling) is not billed: billing starts on this day of age. */
+    public static final int CALF_FREE_DAYS = 10;
     /** Calf feeding is billed from this date on (when billing calf milk started). */
     public static final LocalDate CALF_SALES_FROM = LocalDate.of(2026, 10, 1);
     public static final String CALF_CUSTOMER = "Calf Feeding";
@@ -164,12 +166,13 @@ public class MilkSalesReconciler {
     /**
      * Calf milk is billed when the calf is 90 days old: everything she was fed up to her 90th day is one
      * "Calf milk" sale dated that day; milk fed after it is billed on the day it was fed. Each litre is
-     * valued at the average rate the farm was paid in the month it was fed. One sale per calf per bill
+     * valued at the average rate the farm was paid in the month it was fed. Her first 10 days are free. One sale per calf per bill
      * date, with the calf's name; never marked paid by itself. Feeding before `from` is left out.
      */
     void reconcileCalf(Long herdId, boolean apply, Result r, LocalDate from) {
         com.dairy.model.Herd calf = herdRepository != null ? herdRepository.findById(herdId).orElse(null) : null;
         LocalDate billDay = calf != null && calf.getBirthDate() != null ? calf.getBirthDate().plusDays(CALF_BILL_DAYS) : null;
+        LocalDate firstBilled = calf != null && calf.getBirthDate() != null ? calf.getBirthDate().plusDays(CALF_FREE_DAYS) : null;
         String name = calf == null ? "#" + herdId
                 : calf.getAnimalName() != null && !calf.getAnimalName().isBlank() ? calf.getAnimalName().trim() : calf.getTagNumber();
 
@@ -178,6 +181,7 @@ public class MilkSalesReconciler {
         for (MilkDispatch d : dispatchRepository.findByDispatchTypeAndHerdId("CALF", herdId)) {
             if (d.getQuantity() == null || d.getQuantity() <= 0 || d.getDate() == null) continue;
             if (from != null && d.getDate().isBefore(from)) continue;
+            if (firstBilled != null && d.getDate().isBefore(firstBilled)) continue;
             LocalDate bill = billDay == null || d.getDate().isAfter(billDay) ? d.getDate() : billDay;
             double rate = rates.computeIfAbsent(d.getDate().toString().substring(0, 7), k -> monthRate(d.getDate()));
             double[] t = bills.computeIfAbsent(bill, k -> new double[2]);

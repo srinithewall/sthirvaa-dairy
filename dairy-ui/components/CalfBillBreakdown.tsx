@@ -26,6 +26,7 @@ export default function CalfBillBreakdown({ month, sales, onClose }: { month: st
   const [calves, setCalves] = useState<CalfRow[] | null>(null);
   const [rates, setRates] = useState<Record<string, number>>({});
   const [billDays, setBillDays] = useState(90);
+  const [freeDays, setFreeDays] = useState(10);
   const [billingFrom, setBillingFrom] = useState('2026-10-01');
 
   const monthEnd = (() => { const d = new Date(month + '-01T00:00:00'); d.setMonth(d.getMonth() + 1); d.setDate(0); return ymd(d); })();
@@ -34,6 +35,7 @@ export default function CalfBillBreakdown({ month, sales, onClose }: { month: st
     api.get('/milk-dispatch/calf-billing', { params: { from: '2026-01-01', to: monthEnd } }).then(b => {
       setRates(b.data.rates || {});
       setBillDays(b.data.billDays || 90);
+      setFreeDays(b.data.freeDays ?? 10);
       const start = b.data.billingFrom || '2026-10-01';
       setBillingFrom(start);
       return api.get('/milk-dispatch/calves', { params: { from: start, to: monthEnd } });
@@ -43,8 +45,9 @@ export default function CalfBillBreakdown({ month, sales, onClose }: { month: st
   const ids = new Set(sales.map(s => s.herdId).filter(Boolean) as number[]);
   const cards = (calves || []).filter(c => ids.has(c.herdId)).map(c => {
     const due = c.birthDate ? addDays(c.birthDate, billDays) : null;
+    const firstBilled = c.birthDate ? addDays(c.birthDate, freeDays) : null;
     // Feeding billed in this month: before her 90th day it is billed on that day, after it on the day fed
-    const billed = c.daily.filter(d => d.date >= billingFrom && (due && d.date <= due ? due : d.date).startsWith(month));
+    const billed = c.daily.filter(d => d.date >= billingFrom && (!firstBilled || d.date >= firstBilled) && (due && d.date <= due ? due : d.date).startsWith(month));
     const byMonth = new Map<string, MonthLine>();
     billed.forEach(d => {
       const m = d.date.slice(0, 7);

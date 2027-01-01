@@ -217,4 +217,28 @@ class MilkSalesReconcilerTest {
         verify(saleRepository).delete(old);
         verify(saleRepository, never()).delete(billed);
     }
+
+    @Test
+    void firstTenDaysOfACalfAreNotBilled() {
+        com.dairy.model.Herd calf = new com.dairy.model.Herd();
+        calf.setAnimalName("Gowri");
+        calf.setBirthDate(LocalDate.of(2026, 11, 1));
+        when(herdRepository.findById(7L)).thenReturn(java.util.Optional.of(calf));
+        when(dispatchRepository.findByDispatchTypeAndHerdId("CALF", 7L)).thenReturn(List.of(
+                calfFeed(LocalDate.of(2026, 11, 5), 2),      // day 4: free
+                calfFeed(LocalDate.of(2026, 11, 10), 2),     // day 9: free
+                calfFeed(LocalDate.of(2026, 11, 11), 3)));   // day 10: billed
+        when(dispatchRepository.findByDateBetween(any(), any()))
+                .thenReturn(List.of(dispatch(customer(1, "BAMUL"), "COMBINED", 100, 4000, null)));
+        when(saleRepository.findByItemNameOrderByIdAsc("Calf milk")).thenReturn(List.of());
+        when(customerRepository.findFirstByNameIgnoreCase("Calf Feeding")).thenReturn(java.util.Optional.of(customer(50, "Calf Feeding")));
+
+        reconciler.reconcileCalf(7L, true, new MilkSalesReconciler.Result(), LocalDate.of(2026, 10, 1));
+
+        ArgumentCaptor<Sale> saved = ArgumentCaptor.forClass(Sale.class);
+        verify(saleRepository).save(saved.capture());
+        assertThat(saved.getValue().getQuantity()).isEqualTo(3.0);
+        assertThat(saved.getValue().getTotalAmount()).isEqualTo(120.0);
+        assertThat(saved.getValue().getDate()).isEqualTo(LocalDate.of(2027, 1, 30));   // 90th day
+    }
 }

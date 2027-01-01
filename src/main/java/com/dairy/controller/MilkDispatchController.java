@@ -67,6 +67,7 @@ public class MilkDispatchController {
         }
         return Map.of("rates", rates,
                 "billDays", com.dairy.service.MilkSalesReconciler.CALF_BILL_DAYS,
+                "freeDays", com.dairy.service.MilkSalesReconciler.CALF_FREE_DAYS,
                 "billingFrom", com.dairy.service.MilkSalesReconciler.CALF_SALES_FROM);
     }
 

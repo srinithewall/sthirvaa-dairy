@@ -53,6 +53,23 @@ public class MilkDispatchController {
         return service.getByDate(date);
     }
 
+    /**
+     * GET /api/milk-dispatch/calf-billing?from=2026-10-01&to=2026-12-31 - what calf milk bills are worked
+     * out from: the average paid rate of each month, the age a calf is billed at, and when billing began.
+     */
+    @GetMapping("/calf-billing")
+    public Map<String, Object> calfBilling(
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        Map<String, Double> rates = new java.util.LinkedHashMap<>();
+        for (LocalDate m = from.withDayOfMonth(1); !m.isAfter(to); m = m.plusMonths(1)) {
+            rates.put(m.toString().substring(0, 7), Math.round(salesReconciler.monthRate(m) * 100) / 100.0);
+        }
+        return Map.of("rates", rates,
+                "billDays", com.dairy.service.MilkSalesReconciler.CALF_BILL_DAYS,
+                "billingFrom", com.dairy.service.MilkSalesReconciler.CALF_SALES_FROM);
+    }
+
     /** GET /api/milk-dispatch/calves?from=2026-10-01&to=2027-01-01 - milk fed to each calf. */
     @GetMapping("/calves")
     public List<Map<String, Object>> calves(

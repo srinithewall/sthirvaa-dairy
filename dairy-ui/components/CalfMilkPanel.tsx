@@ -25,7 +25,8 @@ const PERIODS = [
   { key: 365, label: '1 year' },
 ];
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+// Local calendar date (toISOString is UTC, a day behind in IST before 5:30 am)
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const ageDays = (s?: string) => (s ? Math.floor((Date.now() - new Date(s + 'T00:00:00').getTime()) / 86400000) : null);
 const short = (s: string) => new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 

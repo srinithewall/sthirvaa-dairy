@@ -29,9 +29,9 @@ public class MilkSalesReconciler {
     /** Calf feeding, valued at the month's paid milk rate, is listed as a sale to this in-house customer. */
     static final String CALF_ITEM = "Calf milk";
     /** Calf milk is paid for when the calf is this many days old. */
-    static final int CALF_BILL_DAYS = 90;
+    public static final int CALF_BILL_DAYS = 90;
     /** Calf feeding is billed from this date on (when billing calf milk started). */
-    static final LocalDate CALF_SALES_FROM = LocalDate.of(2026, 10, 1);
+    public static final LocalDate CALF_SALES_FROM = LocalDate.of(2026, 10, 1);
     public static final String CALF_CUSTOMER = "Calf Feeding";
 
     @Autowired private MilkDispatchRepository dispatchRepository;
@@ -244,7 +244,7 @@ public class MilkSalesReconciler {
     }
 
     /** Average paid per litre across customer dispatches in the date's month; 0 when nothing was sold. */
-    private double monthRate(LocalDate date) {
+    public double monthRate(LocalDate date) {
         LocalDate from = date.withDayOfMonth(1), to = date.withDayOfMonth(date.lengthOfMonth());
         double amount = 0, litres = 0;
         for (MilkDispatch d : dispatchRepository.findByDateBetween(from, to)) {

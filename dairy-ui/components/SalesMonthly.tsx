@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
+import CalfBillBreakdown from '@/components/CalfBillBreakdown';
 
 interface Sale {
   id: number;
@@ -9,6 +10,7 @@ interface Sale {
   quantity: number;
   price?: number;
   buyerName?: string | null;
+  herdId?: number | null;
   totalAmount: number;
   date: string;
   paymentStatus: string;
@@ -100,7 +102,12 @@ export default function SalesMonthly({ sales }: { sales: Sale[] }) {
           </div>
         );
       })}
-      {open && (
+      {open?.key === 'calf' && (
+        <CalfBillBreakdown month={open.month}
+          sales={sales.filter(s => s.date?.startsWith(open.month) && bucketOf(s).key === 'calf')}
+          onClose={() => setOpen(null)} />
+      )}
+      {open && open.key !== 'calf' && (
         <Breakdown title={`${open.label} · ${monthLabel(open.month)}`}
           rows={sales.filter(s => s.date?.startsWith(open.month) && bucketOf(s).key === open.key)}
           onClose={() => setOpen(null)} />

@@ -300,6 +300,28 @@ class AmcsCollectionServiceTest {
     }
 
     @Test
+    void theBuyerFoundByNameIsMarkedSoARenameDoesNotMatter() {
+        service.importRows(List.of(row("2026-10-01 06:00:00.000000", "Morning", 22, 23.4, 760.5)));
+
+        assertEquals(Boolean.TRUE, kmf.getAmcsBuyer());
+        verify(customerRepository).save(kmf);
+    }
+
+    @Test
+    void theMarkedBuyerIsUsedWhateverItIsNowCalled() {
+        kmf.setName("Bamul T. Dasarahalli");
+        when(customerRepository.findFirstByAmcsBuyerTrue()).thenReturn(Optional.of(kmf));
+
+        service.importRows(List.of(row("2026-10-01 06:00:00.000000", "Morning", 22, 23.4, 760.5)));
+
+        verify(customerRepository, never()).findFirstByNameIgnoreCase(anyString());
+        verify(customerRepository, never()).save(any(Customer.class));
+        ArgumentCaptor<MilkDispatch> dispatch = ArgumentCaptor.forClass(MilkDispatch.class);
+        verify(dispatchRepository).save(dispatch.capture());
+        assertEquals(7L, dispatch.getValue().getCustomer().getId());
+    }
+
+    @Test
     void syncedShiftUpdatesTheSalesList() {
         service.recalculateDailyIncome(java.time.LocalDate.of(2026, 12, 20));
         org.mockito.Mockito.verify(salesReconciler).reconcile(java.time.LocalDate.of(2026, 12, 20));

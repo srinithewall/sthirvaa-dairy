@@ -6,7 +6,8 @@ talks to) and imports them into the dairy app:
 - every pour is stored in `amcs_collections` (litres, FAT, SNF, CLR, rate, amount, whether quality
   and litres were read by the machine or keyed in by hand);
 - one `MilkDispatch` per date + shift is created for the customer **Milking Society T.DASARAHALLI**
-  (the society that buys the milk for KMF Nandini), and the day's `MILK_SALES` income is
+  (the society that buys the milk for KMF Nandini; the first sync marks that record as the buyer
+  in `customers.amcs_buyer`, so it can be renamed afterwards), and the day's `MILK_SALES` income is
   recalculated, so the dashboard shows what the society actually paid;
 - Production History shows FAT / SNF / CLR under each shift with an **A** (machine) or **M**
   (keyed in by hand) badge.
@@ -30,7 +31,7 @@ Set these environment variables on the **server** (never in `application.propert
 | `AMCS_IDENTITY_CODE` | `identityCode` |
 | `AMCS_IMEI` | `imei` |
 | `AMCS_MEMBER_CODE` | `memberCode` |
-| `AMCS_CUSTOMER_NAME` | optional; default `Milking Society T.DASARAHALLI` |
+| `AMCS_CUSTOMER_NAME` | optional; default `Milking Society T.DASARAHALLI`; only used while no customer is marked as the buyer |
 | `AMCS_SYNC_DAYS_BACK` | optional; default `7` |
 
 The job also requires `app.scheduler.enabled` (`SCHEDULER_ENABLED`) to be on, the same switch as the

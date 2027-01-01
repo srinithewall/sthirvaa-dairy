@@ -1,5 +1,6 @@
 package com.dairy.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -31,6 +32,11 @@ public class Customer {
     @Column(name = "delivery_km")
     private Double deliveryKm;
 
+    /** The society the AMCS sync dispatches to. Set by the sync, so renaming the customer is safe. */
+    @Column(name = "amcs_buyer")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Boolean amcsBuyer;
+
     public Customer() {}
 
     @PrePersist
@@ -50,6 +56,9 @@ public class Customer {
 
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
+
+    public Boolean getAmcsBuyer() { return amcsBuyer; }
+    public void setAmcsBuyer(Boolean amcsBuyer) { this.amcsBuyer = amcsBuyer; }
 
     public Double getDefaultRate() { return defaultRate; }
     public void setDefaultRate(Double defaultRate) { this.defaultRate = defaultRate; }

@@ -44,8 +44,8 @@ public class AmcsCollectionService {
     @Autowired private CustomerRepository customerRepository;
     @Autowired private IncomeRepository incomeRepository;
 
-    // The Customer the milk is dispatched to: the society that buys it. An existing customer with
-    // this name is reused; one is created on first import only if none exists.
+    // The Customer the milk is dispatched to: the society that buys it. The name only matters until a
+    // customer is marked as the AMCS buyer; from then on that record is used whatever it is called.
     @Value("${amcs.customer-name}")
     private String customerName;
 
@@ -210,11 +210,16 @@ public class AmcsCollectionService {
     }
 
     private Customer resolveCustomer() {
-        return customerRepository.findFirstByNameIgnoreCase(customerName).orElseGet(() -> {
-            Customer c = new Customer();
-            c.setName(customerName);
-            c.setPhone("-");
-            return customerRepository.save(c);
+        return customerRepository.findFirstByAmcsBuyerTrue().orElseGet(() -> {
+            Customer c = customerRepository.findFirstByNameIgnoreCase(customerName).orElseGet(() -> {
+                Customer created = new Customer();
+                created.setName(customerName);
+                created.setPhone("-");
+                return created;
+            });
+            c.setAmcsBuyer(true);
+            Customer saved = customerRepository.save(c);
+            return saved != null ? saved : c;
         });
     }
 

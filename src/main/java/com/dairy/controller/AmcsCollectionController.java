@@ -54,6 +54,26 @@ public class AmcsCollectionController {
     }
 
     /** GET /api/amcs/collections?from=2026-10-01&to=2026-10-24 */
+    /**
+     * POST /api/amcs/use-society-figures?from=2026-12-01&to=2026-12-31 - puts the society's recorded
+     * litres and rupees back on its dispatch line for each day it has collections, replacing typed
+     * figures, then recalculates that day's income and Sales.
+     */
+    @PostMapping("/use-society-figures")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<String, Object>> useSocietyFigures(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        List<String> days = new java.util.ArrayList<>();
+        for (java.time.LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            if (amcsCollectionService.useSocietyFigures(d)) {
+                amcsCollectionService.recalculateDailyIncome(d);
+                days.add(d.toString());
+            }
+        }
+        return ResponseEntity.ok(Map.of("days", days));
+    }
+
     @GetMapping("/collections")
     public List<AmcsCollection> getCollections(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

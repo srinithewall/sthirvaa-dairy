@@ -401,6 +401,13 @@ export default function DistributeModal({ date, shift, totalProduced, onClose, o
                   </div>
                 )}
 
+                {/* The society's line is saved with its own recorded litres and rate once they sync in */}
+                {isCust && /bamul/i.test(customers.find(c => c.id === row.customerId)?.name ?? '') && (
+                  <div className="mb-3 inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-green-50 text-brand text-[11px] font-bold">
+                    ✓ BAMUL&apos;s own litres &amp; rate are used
+                  </div>
+                )}
+
                 {/* Walk-in buyer's name, for Direct Selling only */}
                 {isCust && isDirect(row.customerId) && (
                   <input

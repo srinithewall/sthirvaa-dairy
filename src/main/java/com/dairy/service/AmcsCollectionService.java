@@ -126,20 +126,39 @@ public class AmcsCollectionService {
     }
 
     /**
-     * One CUSTOMER dispatch to the AMCS customer for the shift, totalling all its pours.
-     * Returns false, leaving the dispatches alone, when the customer already has dispatches on
-     * that date under another shift label (the Distribute screen's COMBINED rows).
+     * Puts the society's own figures back for a date it has collections for: each shift becomes one
+     * dispatch to the society with the litres and rupees it recorded, replacing anything typed for the
+     * society on the Distribute screen. Other customers' lines are left alone. Income and Sales are not
+     * recalculated here; the caller does that. Returns false when the society has nothing for the date.
+     */
+    @Transactional
+    public boolean useSocietyFigures(LocalDate date) {
+        Set<String> shifts = new LinkedHashSet<>();
+        for (AmcsCollection c : collectionRepository.findByDateBetweenOrderByDateDescShiftAsc(date, date)) {
+            if (c.getShift() != null) shifts.add(c.getShift());
+        }
+        if (shifts.isEmpty()) return false;
+        for (String shift : shifts) syncDispatch(date, shift);
+        return true;
+    }
+
+    /**
+     * One CUSTOMER dispatch to the AMCS customer for the shift, totalling all its pours. The society's
+     * figures always win: hand-entered dispatches to it on that date (the Distribute screen's COMBINED
+     * rows, with typed rates) are removed first, so the day is not counted twice or at the wrong rate.
      */
     private boolean syncDispatch(LocalDate date, String shift) {
         Customer customer = resolveCustomer();
+        List<MilkDispatch> typed = new ArrayList<>();
         for (MilkDispatch d : dispatchRepository.findByDate(date)) {
             if ("CUSTOMER".equals(d.getDispatchType())
                 && d.getCustomer() != null
                 && Objects.equals(d.getCustomer().getId(), customer.getId())
                 && !"MORNING".equals(d.getShift()) && !"EVENING".equals(d.getShift())) {
-                return false;
+                typed.add(d);
             }
         }
+        if (!typed.isEmpty()) dispatchRepository.deleteAll(typed);
 
         List<AmcsCollection> pours = collectionRepository.findByDateAndShift(date, shift);
         double litres = pours.stream().mapToDouble(AmcsCollection::getQuantity).sum();
@@ -176,7 +195,7 @@ public class AmcsCollectionService {
     }
 
     /** Same upsert MilkDispatchService does after a dispatch session, for the dates we touched. */
-    void recalculateDailyIncome(LocalDate date) {
+    public void recalculateDailyIncome(LocalDate date) {
         Double total = dispatchRepository.sumRevenueByDate(date);
         if (total == null) total = 0.0;
 

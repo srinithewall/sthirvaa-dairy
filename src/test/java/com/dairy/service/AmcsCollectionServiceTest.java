@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -209,7 +210,7 @@ class AmcsCollectionServiceTest {
     }
 
     @Test
-    void datesWithHandEnteredCombinedDispatchesForTheSameCustomerAreNotDoubleCounted() {
+    void handEnteredCombinedDispatchesForTheSocietyAreReplacedByItsOwnFigures() {
         MilkDispatch manual = new MilkDispatch();
         manual.setDate(DAY);
         manual.setShift("COMBINED");
@@ -222,18 +223,14 @@ class AmcsCollectionServiceTest {
             row("2026-10-01 06:00:00.000000", "Morning", 22, 23.4, 760.5),
             row("2026-10-02 06:00:00.000000", "Morning", 20, 25.4, 825.5)));
 
-        // The AMCS rows are kept for both days...
         assertEquals(2, out.get("inserted"));
-        assertEquals(2, stored.size());
-        // ...but only the day with no manual dispatch gets one, and only that day's income is touched
-        assertEquals(1, out.get("shiftsSynced"));
-        assertEquals(List.of("2026-10-01"), out.get("datesSkippedManualDispatch"));
+        // The typed society row on 1 Oct is removed and both days get the society's own figures
+        verify(dispatchRepository).deleteAll(List.of(manual));
+        assertEquals(2, out.get("shiftsSynced"));
+        assertEquals(List.of(), out.get("datesSkippedManualDispatch"));
         ArgumentCaptor<MilkDispatch> saved = ArgumentCaptor.forClass(MilkDispatch.class);
-        verify(dispatchRepository).save(saved.capture());
-        assertEquals(LocalDate.of(2026, 10, 2), saved.getValue().getDate());
-        ArgumentCaptor<Income> income = ArgumentCaptor.forClass(Income.class);
-        verify(incomeRepository).save(income.capture());
-        assertEquals(LocalDate.of(2026, 10, 2), income.getValue().getDate());
+        verify(dispatchRepository, times(2)).save(saved.capture());
+        assertEquals(760.5, saved.getAllValues().get(0).getTotalAmount(), 1e-9);
     }
 
     @Test

@@ -24,6 +24,7 @@ public class MilkDispatchService {
     @Autowired private CustomerRepository customerRepository;
     @Autowired private IncomeRepository incomeRepository;
     @Autowired private MilkSalesReconciler salesReconciler;
+    @Autowired private AmcsCollectionService amcsCollectionService;
     @Autowired private CustomerPricingService pricingService;
     @Autowired private com.dairy.repo.HerdRepository herdRepository;
     @Autowired private MilkProjectionService projectionService;
@@ -144,6 +145,9 @@ public class MilkDispatchService {
             dispatchRepository.save(d);
 
         }
+
+        // The society's line always carries its own recorded litres and rupees, not what was typed here
+        amcsCollectionService.useSocietyFigures(date);
 
         // The Sales list: one milk sale per customer for the day, matching these dispatches
         salesReconciler.reconcile(date);

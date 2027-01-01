@@ -17,7 +17,10 @@ export interface Carry {
 }
 export interface Sheet {
   month: string; partner: string | null; sharePercent: number; minimum: number;
-  milk: number; herd: Bill[]; herdBills: number; carriedIn: number; carriedOut: number;
+  milk: number;
+  /** What the revenue is made of: milk by buyer, then any other income. */
+  revenue?: { label: string; amount: number; litres: number | null; date: string | null }[];
+  herd: Bill[]; herdBills: number; carriedIn: number; carriedOut: number;
   profit: number; share: number; topUpAdded: number; topUpRecovered: number; pay: number; owedBefore: number;
   young: Bill[]; youngBills: number; carries: Carry[]; topUps: { month: string; amount: number; recovered: number }[];
   /** expense id → HERD (lactation), YOUNG (heifers & calves), PARTNER (partner's own pay) or OUT (unaccounted). */
@@ -105,18 +108,19 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
   const [payConfirm, setPayConfirm] = useState(false);
   const [tick, setTick] = useState(false);
   const [notes, setNotes] = useState('');
-  const [breakdown, setBreakdown] = useState(false);
+  const [breakdown, setBreakdown] = useState<'EXPENSES' | 'REVENUE' | null>(null);
   const [carryAmt, setCarryAmt] = useState('');
   const [picked, setPicked] = useState<number[]>([]);
   const [expenseIn, setExpenseIn] = useState('');
   const [view, setView] = useState<'HERD' | 'YOUNG'>('HERD');
-  useEffect(() => { setTick(false); setNotes(''); setBreakdown(false); setCarryAmt(''); setPicked([]); setExpenseIn(''); setPayConfirm(false); }, [sheet?.month]);
+  useEffect(() => { setTick(false); setNotes(''); setBreakdown(null); setCarryAmt(''); setPicked([]); setExpenseIn(''); setPayConfirm(false); }, [sheet?.month]);
   if (!sheet) return null;
   const m = sheet.month;
   const locked = !!sheet.settled;
   const carriedIn = sheet.carries.filter(c => c.toMonth === m);
   const carriedOut = sheet.carries.filter(c => c.fromMonth === m);
   const live = (c: Carry) => !c.cancelled;
+  const revenueGap = locked ? sheet.milk - (sheet.revenue ?? []).reduce((t, r) => t + r.amount, 0) : 0;
   const next = shiftMonth(m, 1);
   // What is left of each of the month's lactation bills after what is already carried out.
   const outOf = (id: number) => carriedOut.filter(c => live(c) && c.expenseId === id).reduce((u, c) => u + c.amount, 0);
@@ -145,7 +149,7 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
     setCarryAmt(amount);
     const n = Math.round(Number(amount) || 0);
     setPicked(n > 0 ? pickClosest(lefts, n) : []);
-    if (n > 0) setBreakdown(true);
+    if (n > 0) setBreakdown('EXPENSES');
   };
   const toggle = (id: number) => {
     const nextPicked = picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id];
@@ -219,18 +223,42 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
               <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Expenses</div>
               <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.herdBills - sheet.carriedOut + sheet.carriedIn)}</div>
             </button>
-            <button type="button" onClick={() => setBreakdown(b => !b)} aria-label="Breakdown" aria-expanded={breakdown} title="Breakdown"
-              className={`absolute top-3 right-3 p-1.5 rounded-lg border ${breakdown ? 'border-brand text-brand' : 'border-border-custom text-text2'} hover:text-brand`}>
-              <ListTree size={14} />
-            </button>
+            <BreakdownButton label="Expenses breakdown" open={breakdown === 'EXPENSES'} onClick={() => setBreakdown(b => b === 'EXPENSES' ? null : 'EXPENSES')} />
           </div>
-          <div className="p-4">
+          <div className="relative p-4">
+            {(sheet.revenue ?? []).length > 0 && (
+              <BreakdownButton label="Revenue breakdown" open={breakdown === 'REVENUE'} onClick={() => setBreakdown(b => b === 'REVENUE' ? null : 'REVENUE')} />
+            )}
             <div className="text-[10px] font-black text-text3 uppercase tracking-widest">Revenue</div>
             <div className="text-[20px] font-black text-text tabular-nums">{rupees(sheet.milk)}</div>
           </div>
         </div>
 
-        {breakdown && (
+        {breakdown === 'REVENUE' && (
+          <div className="border-b border-border-custom bg-surface2/40 px-4 py-2">
+            {(sheet.revenue ?? []).map((r, i) => (
+              <div key={i} className="flex items-center gap-2 py-1 text-[12px] font-bold text-text">
+                <div className="flex-1 min-w-0">
+                  <div className="truncate">{r.label}</div>
+                  {(r.date || r.litres != null) && (
+                    <div className="text-[11px] text-text3">
+                      {r.date ?? `${r.litres!.toLocaleString('en-IN')} L${r.litres! > 0 ? ` × ${rupees(r.amount / r.litres!)}` : ''}`}
+                    </div>
+                  )}
+                </div>
+                <span className="tabular-nums">{rupees(r.amount)}</span>
+              </div>
+            ))}
+            {/* A locked month keeps the agreed revenue; income entered since shows as the difference */}
+            {Math.abs(revenueGap) > 2 && (
+              <div className="flex justify-between py-1 text-[12px] font-bold text-text3">
+                <span>Changed after lock</span><span className="tabular-nums">{revenueGap < 0 ? '−' : ''}{rupees(Math.abs(revenueGap))}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {breakdown === 'EXPENSES' && (
           <div className="border-b border-border-custom bg-surface2/40">
             {carriedIn.some(live) && (
               <div className="px-4 py-2 border-b border-border-custom">
@@ -445,6 +473,16 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
           }} />
       )}
     </div>
+  );
+}
+
+/** The small button beside an amount that opens what it is made of. */
+function BreakdownButton({ label, open, onClick }: { label: string; open: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} aria-expanded={open} title={label}
+      className={`absolute top-3 right-3 p-1.5 rounded-lg border ${open ? 'border-brand text-brand' : 'border-border-custom text-text2'} hover:text-brand`}>
+      <ListTree size={14} />
+    </button>
   );
 }
 

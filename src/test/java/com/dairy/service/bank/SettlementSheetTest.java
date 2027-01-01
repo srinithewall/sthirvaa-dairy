@@ -1,6 +1,7 @@
 package com.dairy.service.bank;
 
 import com.dairy.model.Expense;
+import com.dairy.model.Income;
 import com.dairy.model.bank.CarryForward;
 import com.dairy.repo.*;
 import com.dairy.repo.bank.CarryForwardRepository;
@@ -155,6 +156,41 @@ class SettlementSheetTest {
         assertEquals(20000.0, carries.get(2).getAmount());
         assertEquals("2027-01", carries.get(2).getToMonth());
         assertThrows(IllegalArgumentException.class, () -> service.carryBills("2026-12", Map.of("expenseIds", List.of(9))));
+    }
+
+    private static Income income(String category, String date, double amount, String text) {
+        Income i = new Income();
+        i.setCategory(category);
+        i.setDate(LocalDate.parse(date));
+        i.setAmount(amount);
+        i.setDescription(text);
+        return i;
+    }
+
+    @Test
+    void revenueIsSplitByBuyerAndAddsUp() {
+        MilkDispatchRepository dispatches = org.mockito.Mockito.mock(MilkDispatchRepository.class);
+        ReflectionTestUtils.setField(service, "dispatchRepository", dispatches);
+        when(dispatches.sumSoldByCustomer(any(), any())).thenReturn(List.of(
+                new Object[]{"Direct Selling", 18.4, 736.0}, new Object[]{"BAMUL", 1868.7, 75491.0}));
+        when(incomeRepository.findByDateBetween(any(), any())).thenReturn(List.of(
+                income("MILK_SALES", "2026-12-01", 40000, "Milk sales revenue"),
+                income("MILK_SALES", "2026-12-02", 36727, "Milk sales revenue"),   // 500 more than the deliveries
+                income("Bonus", "2026-12-05", 2000, "Bonus")));
+        Map<String, Object> sheet = service.sheet("2026-12");
+        List<Map<String, Object>> lines = (List<Map<String, Object>>) sheet.get("revenue");
+        assertEquals(List.of("BAMUL", "Bonus", "Direct Selling", "Other milk sales"), lines.stream().map(l -> l.get("label")).toList());
+        assertEquals(1868.7, lines.get(0).get("litres"));
+        assertEquals(sheet.get("milk"), lines.stream().mapToLong(l -> (Long) l.get("amount")).sum());
+    }
+
+    @Test
+    void featureSwitchesAreReadTogether() {
+        com.dairy.repository.SettingRepository settings = org.mockito.Mockito.mock(com.dairy.repository.SettingRepository.class);
+        ReflectionTestUtils.setField(service, "settingRepository", settings);
+        when(settings.findAllById(any())).thenReturn(List.of(new com.dairy.model.Setting("settlement.carryForward", "false", "")));
+        assertEquals(false, service.features().get("carryForward"));
+        assertEquals(true, service.features().get("paySalary"));
     }
 
     @Test

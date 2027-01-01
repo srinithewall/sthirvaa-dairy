@@ -20,6 +20,11 @@ public interface MilkDispatchRepository extends JpaRepository<MilkDispatch, Long
     @Query("SELECT SUM(d.totalAmount) FROM MilkDispatch d WHERE d.date = :date AND d.dispatchType = 'CUSTOMER'")
     Double sumRevenueByDate(@Param("date") LocalDate date);
 
+    /** Milk sold between two days per customer, in one query: [customer name, litres, amount]. */
+    @Query("SELECT c.name, SUM(d.quantity), SUM(d.totalAmount) FROM MilkDispatch d LEFT JOIN d.customer c"
+        + " WHERE d.dispatchType = 'CUSTOMER' AND d.date BETWEEN :start AND :end GROUP BY c.name")
+    List<Object[]> sumSoldByCustomer(@Param("start") LocalDate start, @Param("end") LocalDate end);
+
     @Query("SELECT SUM(d.quantity) FROM MilkDispatch d WHERE d.date = :date")
     Double sumQuantityByDate(@Param("date") LocalDate date);
 

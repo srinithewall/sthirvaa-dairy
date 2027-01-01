@@ -51,6 +51,7 @@ public class SettlementService {
     @Autowired private SalaryRuleRepository ruleRepository;
     @Autowired(required = false) private StorePurchaseRepository purchaseRepository;
     @Autowired(required = false) private SettingRepository settingRepository;
+    @Autowired(required = false) private MilkDispatchRepository dispatchRepository;
 
     /** Settlement features an admin turns on or off under Settings, with their defaults. */
     public static final Map<String, Boolean> FEATURE_DEFAULTS;
@@ -69,8 +70,9 @@ public class SettlementService {
     public Map<String, Boolean> features() {
         Map<String, Boolean> out = new LinkedHashMap<>(FEATURE_DEFAULTS);
         if (settingRepository == null) return out;
-        for (String k : FEATURE_DEFAULTS.keySet()) {
-            settingRepository.findById(FEATURE_KEY + k).ifPresent(st -> out.put(k, "true".equalsIgnoreCase(st.getSettingValue())));
+        // All in one query: one by one they took most of two seconds on a remote database
+        for (Setting st : settingRepository.findAllById(FEATURE_DEFAULTS.keySet().stream().map(k -> FEATURE_KEY + k).toList())) {
+            out.put(st.getSettingKey().substring(FEATURE_KEY.length()), "true".equalsIgnoreCase(st.getSettingValue()));
         }
         return out;
     }
@@ -118,7 +120,10 @@ public class SettlementService {
     /** The month's cattle bills, each with its side. */
     public List<Bill> bills(YearMonth ym) {
         SalaryRule rule = partnerRule();
-        Staff partner = rule == null ? null : staffRepository.findById(rule.getStaffId()).orElse(null);
+        return bills(ym, rule, partnerOf(rule));
+    }
+
+    private List<Bill> bills(YearMonth ym, SalaryRule rule, Staff partner) {
         CostSide.Youth youth = CostSide.youth(CostSide.animals(herdRepository.findAll(), herdEventRepository.findAll()));
         List<Bill> out = new ArrayList<>();
         for (Expense e : expenseRepository.findByDateBetween(ym.atDay(1), ym.atEndOfMonth())) {
@@ -135,6 +140,8 @@ public class SettlementService {
         return out;
     }
 
+    /** One read-only transaction for the whole sheet, so its queries share a connection. */
+    @Transactional(readOnly = true)
     public Map<String, Object> sheet(String month) {
         return sheet(month, null);
     }
@@ -143,7 +150,8 @@ public class SettlementService {
     private Map<String, Object> sheet(String month, Long without) {
         YearMonth ym = parse(month);
         SalaryRule rule = partnerRule();
-        Staff partner = rule == null ? null : staffRepository.findById(rule.getStaffId()).orElse(null);
+        Staff partner = partnerOf(rule);
+        List<Bill> bills = bills(ym, rule, partner);
 
         List<CarryForward> carryList = carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month);
         // Counted: not cancelled (and not the one being previewed away).
@@ -158,7 +166,7 @@ public class SettlementService {
         Map<Long, String> sides = new LinkedHashMap<>();
         double herdBills = 0, youngBills = 0, markedInAmount = 0, partnerPaid = 0;
         List<Map<String, Object>> paidToPartner = new ArrayList<>();
-        for (Bill b : bills(ym)) {
+        for (Bill b : bills) {
             Expense e = b.expense();
             sides.put(e.getId(), b.side());
             if ("PARTNER".equals(b.side())) {
@@ -195,9 +203,11 @@ public class SettlementService {
         }
 
         double milk = 0;
+        List<Income> incomes = new ArrayList<>();
         for (Income i : incomeRepository.findByDateBetween(ym.atDay(1), ym.atEndOfMonth())) {
             if (i.getAmount() == null || "POULTRY".equals(i.getSegment()) || "Poultry".equals(i.getCategory())) continue;
             milk += i.getAmount();
+            incomes.add(i);
         }
 
         List<MonthSettlement> settled = settlementRepository.findAllByOrderByMonthAsc();
@@ -218,6 +228,7 @@ public class SettlementService {
         o.put("sharePercent", pct);
         o.put("minimum", minimum);
         o.put("milk", Math.round(milk));
+        o.put("revenue", revenue(ym, incomes));
         o.put("herd", herd);
         o.put("sides", sides);
         o.put("herdBills", Math.round(herdBills));
@@ -240,7 +251,7 @@ public class SettlementService {
         // Recommended carry to next month: what leaves the profit that pays exactly the minimum.
         double target = pct > 0 ? minimum * 100 / pct : 0;
         double lactationCost = herdBills - out + in;
-        double carryable = carryable(ym, carryList).stream().mapToDouble(Carryable::left).sum();
+        double carryable = carryable(ym, carryList, bills).stream().mapToDouble(Carryable::left).sum();
         o.put("targetProfit", Math.round(target));
         o.put("carryable", Math.round(carryable));
         o.put("recommendCarry", Math.round(Math.max(0, Math.min(carryable, lactationCost - (milk - target)))));
@@ -269,6 +280,43 @@ public class SettlementService {
         }
         o.put("canReopen", lock != null && settled.get(settled.size() - 1).getMonth().equals(month));
         return o;
+    }
+
+    /**
+     * What the month's revenue is made of, largest first. Milk sales are booked as one income a day, so
+     * they are split by who bought the milk; every other income is a line of its own. Milk income with
+     * no delivery behind it stays as its own line, so the lines always add up to the revenue.
+     */
+    private List<Map<String, Object>> revenue(YearMonth ym, List<Income> incomes) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        double milkSales = 0;
+        for (Income i : incomes) {
+            if ("MILK_SALES".equals(i.getCategory())) { milkSales += i.getAmount(); continue; }
+            String text = trim(i.getDescription());
+            out.add(revenueLine(text.isEmpty() ? trim(i.getCategory()) : text, i.getAmount(), null, i.getDate()));
+        }
+        double left = milkSales;
+        if (milkSales != 0 && dispatchRepository != null) {
+            for (Object[] r : dispatchRepository.sumSoldByCustomer(ym.atDay(1), ym.atEndOfMonth())) {
+                double litres = r[1] == null ? 0 : ((Number) r[1]).doubleValue();
+                double amount = r[2] == null ? 0 : ((Number) r[2]).doubleValue();
+                if (amount == 0) continue;
+                out.add(revenueLine(r[0] == null ? "Walk-in" : r[0].toString(), amount, litres, null));
+                left -= amount;
+            }
+        }
+        if (Math.abs(left) >= 1) out.add(revenueLine("Other milk sales", left, null, null));
+        out.sort(Comparator.comparingLong((Map<String, Object> m) -> (Long) m.get("amount")).reversed());
+        return out;
+    }
+
+    private static Map<String, Object> revenueLine(String label, double amount, Double litres, LocalDate date) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("label", label);
+        m.put("amount", Math.round(amount));
+        m.put("litres", litres == null ? null : Math.round(litres * 10) / 10.0);
+        m.put("date", date == null ? null : date.toString());
+        return m;
     }
 
     /** Body: expenseId, amount, toMonth (YYYY-MM, after this month), purpose. */
@@ -311,14 +359,14 @@ public class SettlementService {
     record Carryable(Expense bill, double left) {}
 
     /** Feed and fodder bills of the lactation side, largest first, less what is already carried out. */
-    List<Carryable> carryable(YearMonth ym, List<CarryForward> carryList) {
+    private List<Carryable> carryable(YearMonth ym, List<CarryForward> carryList, List<Bill> bills) {
         Map<Long, Double> carried = new HashMap<>();
         for (CarryForward c : carryList) {
             if (c.isCancelled() || c.isAlreadyInLedger() || c.getExpenseId() == null || !ym.toString().equals(c.getFromMonth())) continue;
             carried.merge(c.getExpenseId(), c.getAmount(), Double::sum);
         }
         List<Carryable> out = new ArrayList<>();
-        for (Bill b : bills(ym)) {
+        for (Bill b : bills) {
             if (!CostSide.HERD.equals(b.side()) || !("FEED".equals(b.group()) || "FODDER".equals(b.group()))) continue;
             double left = Math.round(b.expense().getAmount() - carried.getOrDefault(b.expense().getId(), 0.0));
             if (left > 0) out.add(new Carryable(b.expense(), left));
@@ -345,7 +393,7 @@ public class SettlementService {
             throw new IllegalArgumentException("Enter the amount");
         }
         if (amount <= 0) throw new IllegalArgumentException("Enter the amount");
-        List<Carryable> bills = carryable(ym, carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month));
+        List<Carryable> bills = carryable(ym, carryRepository.findByFromMonthOrToMonthOrderByIdAsc(month, month), bills(ym));
         double total = bills.stream().mapToDouble(Carryable::left).sum();
         if (amount > total + 0.5) throw new IllegalArgumentException("More than the feed and fodder bills (" + Math.round(total) + ")");
         double left = amount;
@@ -519,6 +567,7 @@ public class SettlementService {
     }
 
     /** What cancelling a carry-forward would do to each month it touches: lactation costs and pay, now and after. */
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> cancelPreview(Long id) {
         CarryForward c = carryRepository.findById(id).orElseThrow(() -> new NoSuchElementException("Not found"));
         List<String> months = c.isAlreadyInLedger() || c.getFromMonth().equals(c.getToMonth())
@@ -651,6 +700,10 @@ public class SettlementService {
     private SalaryRule partnerRule() {
         return ruleRepository.findAll().stream().filter(r -> "DYNAMIC".equals(r.getType()))
                 .min(Comparator.comparing(SalaryRule::getId)).orElse(null);
+    }
+
+    private Staff partnerOf(SalaryRule rule) {
+        return rule == null ? null : staffRepository.findById(rule.getStaffId()).orElse(null);
     }
 
     /** The partner's own salary entry: paid out of the share, so not a bill against it. */

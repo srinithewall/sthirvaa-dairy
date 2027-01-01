@@ -464,7 +464,9 @@ export default function SettlementWindow({ ps, isAdmin, onClose, onFilter, onMon
           {err && <div className="text-[12px] font-bold text-danger">{err}</div>}
         </div>
       </div>
-      {showPay && <PayModal sheet={sheet} onClose={() => setShowPay(false)} />}
+      {showPay && (
+        <PayModal sheet={sheet} carrying={locked ? 0 : moving} profit={locked ? sheet.profit : profitAfter} share={shareNow} onClose={() => setShowPay(false)} />
+      )}
       {billOf && <OriginalBill carry={billOf} onClose={() => setBillOf(null)} />}
       {cancelling && (
         <CancelCarry carry={cancelling} busy={busy} onClose={() => setCancelling(null)}
@@ -486,12 +488,18 @@ function BreakdownButton({ label, open, onClick }: { label: string; open: boolea
   );
 }
 
-/** The partner share step by step: milk money, lactation costs, carries, profit, share. */
-function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
-  const lact = sheet.herdBills;
-  const Step = ({ label, value, strong, sign }: { label: string; value: number; strong?: boolean; sign?: string }) => (
-    <div className={`flex items-baseline justify-between py-1.5 ${strong ? 'text-[16px] font-black' : 'text-[14px] font-bold'} text-text`}>
-      <span>{label}</span><span className="tabular-nums">{sign ?? ''}{rupees(value)}</span>
+/**
+ * The partner share step by step: milk money, costs, carries, profit, share. `carrying` is what is being
+ * set up to carry in the window but not saved yet; profit and share already count it, as the window does.
+ */
+function PayModal({ sheet, carrying, profit, share, onClose }: {
+  sheet: Sheet; carrying: number; profit: number; share: number; onClose: () => void;
+}) {
+  const next = monthName(shiftMonth(sheet.month, 1));
+  const Step = ({ label, note, value, strong, sign }: { label: string; note?: string; value: number; strong?: boolean; sign?: string }) => (
+    <div className={`flex items-baseline justify-between gap-3 py-1.5 ${strong ? 'text-[16px] font-black' : 'text-[14px] font-bold'} text-text`}>
+      <span>{label}{note && <span className="block text-[11px] text-[#7a4e08]">{note}</span>}</span>
+      <span className="tabular-nums whitespace-nowrap">{sign ?? (value < 0 ? '− ' : '')}{rupees(Math.abs(value))}</span>
     </div>
   );
   return (
@@ -500,14 +508,16 @@ function PayModal({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
         <Band title={`${sheet.partner ?? 'Partner Share'} · ${monthName(sheet.month)}`} onClose={onClose} />
         <div className="p-6">
         <Step label="Milk money" value={sheet.milk} />
-        <Step label="Lactation costs" value={lact} sign="− " />
+        <Step label="Lactation costs" value={sheet.herdBills} sign="− " />
+        {sheet.heifersShared && sheet.youngBills > 0 && <Step label="Heifer costs" value={sheet.youngBills} sign="− " />}
         {sheet.carriedIn > 0 && <Step label="Carried in" value={sheet.carriedIn} sign="− " />}
-        {sheet.carriedOut > 0 && <Step label="Carried out" value={sheet.carriedOut} sign="+ " />}
+        {sheet.carriedOut > 0 && <Step label="Carried forward" value={sheet.carriedOut} sign="+ " />}
+        {carrying > 0 && <Step label={`Carry forward to ${next}`} note="Not saved yet" value={carrying} sign="+ " />}
         <div className="border-t-2 border-text" />
-        <Step label="Profit" value={sheet.profit} strong />
+        <Step label="Profit" value={profit} strong />
         <div className="border-t-2 border-text" />
-        {sheet.share > 0
-          ? <Step label={`Partner Share · ${Math.round(sheet.sharePercent)}%`} value={sheet.share} strong />
+        {share > 0
+          ? <Step label={`Partner Share · ${Math.round(sheet.sharePercent)}%`} value={share} strong />
           : <div className="flex justify-between py-1 text-[14px] font-black text-text"><span>Partner Share · {Math.round(sheet.sharePercent)}%</span><span /></div>}
         </div>
       </div>

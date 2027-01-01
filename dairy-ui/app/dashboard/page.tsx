@@ -149,7 +149,15 @@ export default function DashboardPage() {
   const finChartRef = React.useRef<any>(null);
   const overlayRef = React.useRef<HTMLDivElement>(null);
   // Revenue vs Expense shows 6 months at a time; the slider under it moves back (0 = latest)
-  const FIN_WINDOW = 6;
+  // Maximized: the card fills the screen and shows 12 months at a time
+  const [finMaxed, setFinMaxed] = useState(false);
+  const FIN_WINDOW = finMaxed ? 12 : 6;
+  useEffect(() => {
+    if (!finMaxed) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFinMaxed(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [finMaxed]);
   const [finBack, setFinBack] = useState(0);
   const [finHidden, setFinHidden] = useState<{ rev: boolean; exp: boolean }>({ rev: false, exp: false });
   const finMonths = data ? Object.keys(data.revenueChartData || {}).length : 0;
@@ -738,7 +746,10 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="bg-white rounded-radius-custom-lg p-5 border border-border-custom card-shadow relative">
+        {finMaxed && <div className="fixed inset-0 z-[1000] bg-black/40" onClick={() => setFinMaxed(false)} />}
+        <div className={finMaxed
+          ? 'fixed inset-2 sm:inset-6 z-[1001] bg-white rounded-radius-custom-lg p-5 border border-border-custom card-shadow flex flex-col'
+          : 'bg-white rounded-radius-custom-lg p-5 border border-border-custom card-shadow relative'}>
           <style>{`
             @keyframes blinkFade {
               0%, 100% { opacity: 1; transform: scale(1) translateX(-50%); }
@@ -748,19 +759,28 @@ export default function DashboardPage() {
               animation: blinkFade 1s infinite ease-in-out;
             }
           `}</style>
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between gap-2 mb-4">
             <h3 className="text-[14px] font-bold text-text">Revenue vs Expense</h3>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
               {([['rev', 'Revenue', '#2D6A4F'], ['exp', 'Expense', '#F7B731']] as const).map(([k, label, color]) => (
                 <button key={k} onClick={() => setFinHidden(h => ({ ...h, [k]: !h[k] }))}
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${finHidden[k] ? 'border-border-custom text-text3 line-through' : 'border-transparent bg-gray-50 text-text'}`}>
                   <span className="w-2 h-2 rounded-full" style={{ background: finHidden[k] ? '#ccc' : color }} />{label}
                 </button>
               ))}
+              <button onClick={() => setFinMaxed(m => !m)} title={finMaxed ? 'Close' : 'Maximize'} aria-label={finMaxed ? 'Close full screen' : 'Maximize chart'}
+                className="w-7 h-7 flex items-center justify-center rounded-full bg-gray-50 text-text hover:bg-gray-100">
+                {finMaxed ? (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                )}
+              </button>
             </div>
           </div>
-          <div className="h-[220px] relative">
+          <div className={finMaxed ? 'flex-1 min-h-0 relative' : 'h-[220px] relative'}>
             <Line 
+              key={finMaxed ? 'max' : 'card'}
               ref={finChartRef}
               data={finChartData} 
               options={{ 

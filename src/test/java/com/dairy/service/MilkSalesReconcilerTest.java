@@ -158,32 +158,63 @@ class MilkSalesReconcilerTest {
         assertThat(saved.getValue().getPrice()).isEqualTo(50.0);
     }
 
+    private static MilkDispatch calfFeed(LocalDate date, double litres) {
+        MilkDispatch d = new MilkDispatch();
+        d.setDate(date);
+        d.setDispatchType("CALF");
+        d.setHerdId(7L);
+        d.setQuantity(litres);
+        return d;
+    }
+
     @Test
-    void calfFeedingBecomesAPendingCalfMilkSaleAtTheMonthRate() {
-        Customer bamul = customer(1, "BAMUL");
-        MilkDispatch calf = new MilkDispatch();
-        calf.setDate(DAY);
-        calf.setDispatchType("CALF");
-        calf.setHerdId(7L);
-        calf.setQuantity(4.0);
+    void calfMilkIsBilledOnHerNinetiethDayThenDaily() {
+        // Kutty born 23 Sep: 90th day is 22 Dec
         com.dairy.model.Herd kutty = new com.dairy.model.Herd();
         kutty.setAnimalName("Kutty");
-        given(List.of(calf, dispatch(bamul, "COMBINED", 30, 1200, null)), List.of());
-        when(dispatchRepository.findByDateBetween(any(), any())).thenReturn(List.of(dispatch(bamul, "COMBINED", 100, 4000, null)));
+        kutty.setBirthDate(LocalDate.of(2026, 9, 23));
         when(herdRepository.findById(7L)).thenReturn(java.util.Optional.of(kutty));
+        when(dispatchRepository.findByDispatchTypeAndHerdId("CALF", 7L)).thenReturn(List.of(
+                calfFeed(LocalDate.of(2026, 11, 10), 5),     // Nov, rate 40
+                calfFeed(LocalDate.of(2026, 12, 20), 4),     // Dec, rate 44
+                calfFeed(LocalDate.of(2026, 12, 24), 3)));   // after day 90: own bill
+        Customer bamul = customer(1, "BAMUL");
+        when(dispatchRepository.findByDateBetween(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
+                .thenReturn(List.of(dispatch(bamul, "COMBINED", 100, 4000, null)));
+        when(dispatchRepository.findByDateBetween(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
+                .thenReturn(List.of(dispatch(bamul, "COMBINED", 100, 4400, null)));
+        when(saleRepository.findByItemNameOrderByIdAsc("Calf milk")).thenReturn(List.of());
         Customer calfFeeding = customer(50, "Calf Feeding");
         when(customerRepository.findFirstByNameIgnoreCase("Calf Feeding")).thenReturn(java.util.Optional.of(calfFeeding));
 
-        reconciler.reconcile(DAY, true);
+        MilkSalesReconciler.Result r = new MilkSalesReconciler.Result();
+        reconciler.reconcileCalf(7L, true, r, LocalDate.of(2026, 10, 1));
 
         ArgumentCaptor<Sale> saved = ArgumentCaptor.forClass(Sale.class);
         verify(saleRepository, times(2)).save(saved.capture());
-        Sale calfSale = saved.getAllValues().get(0);
-        assertThat(calfSale.getItemName()).isEqualTo("Calf milk");
-        assertThat(calfSale.getCustomer()).isSameAs(calfFeeding);
-        assertThat(calfSale.getPrice()).isEqualTo(40.0);
-        assertThat(calfSale.getTotalAmount()).isEqualTo(160.0);
-        assertThat(calfSale.getBuyerName()).isEqualTo("Kutty");
-        assertThat(calfSale.getPaymentStatus()).isEqualTo("PENDING");
+        Sale bill = saved.getAllValues().get(0);
+        assertThat(bill.getDate()).isEqualTo(LocalDate.of(2026, 12, 22));
+        assertThat(bill.getQuantity()).isEqualTo(9.0);
+        assertThat(bill.getTotalAmount()).isEqualTo(376.0);           // 5 x 40 + 4 x 44
+        assertThat(bill.getBuyerName()).isEqualTo("Kutty");
+        assertThat(bill.getHerdId()).isEqualTo(7L);
+        assertThat(bill.getPaymentStatus()).isEqualTo("PENDING");
+        Sale after = saved.getAllValues().get(1);
+        assertThat(after.getDate()).isEqualTo(LocalDate.of(2026, 12, 24));
+        assertThat(after.getTotalAmount()).isEqualTo(132.0);
+    }
+
+    @Test
+    void oldDailyCalfSalesWithoutACalfAreRemoved() {
+        Sale old = sale(40, customer(50, "Calf Feeding"), "Calf milk", 4, 160, "PENDING");
+        Sale billed = sale(41, customer(50, "Calf Feeding"), "Calf milk", 9, 376, "PENDING");
+        billed.setHerdId(7L);
+        when(saleRepository.findByItemNameOrderByIdAsc("Calf milk")).thenReturn(List.of(old, billed));
+
+        MilkSalesReconciler.Result r = new MilkSalesReconciler.Result();
+        reconciler.removeDailyCalfSales(true, r);
+
+        verify(saleRepository).delete(old);
+        verify(saleRepository, never()).delete(billed);
     }
 }

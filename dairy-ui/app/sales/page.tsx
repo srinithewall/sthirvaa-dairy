@@ -71,9 +71,12 @@ export default function SalesPage() {
     s.buyerName?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // Calf milk is billed monthly (on the calf's 90th day), so it shows under Monthly, not Daily
+  const dailySales = filteredSales.filter(s => s.itemName !== 'Calf milk');
+
   // Each day's total, shown on the day's header row
   const dayTotals = new Map<string, { amount: number; litres: number; count: number }>();
-  filteredSales.forEach(s => {
+  dailySales.forEach(s => {
     const t = dayTotals.get(s.date) || { amount: 0, litres: 0, count: 0 };
     t.amount += s.totalAmount || 0;
     if (s.itemName?.toLowerCase().includes('milk')) t.litres += s.quantity || 0;
@@ -182,11 +185,11 @@ export default function SalesPage() {
             <tbody>
               {loading ? (
                 <tr><td colSpan={8} className="p-8 text-center text-text3 italic">Fetching transactions...</td></tr>
-              ) : filteredSales.length === 0 ? (
+              ) : dailySales.length === 0 ? (
                 <tr><td colSpan={8} className="p-8 text-center text-text3 italic">No sales records found.</td></tr>
-              ) : filteredSales.map((sale, i) => (
+              ) : dailySales.map((sale, i) => (
                 <React.Fragment key={sale.id}>
-                {(i === 0 || filteredSales[i - 1].date !== sale.date) && (() => {
+                {(i === 0 || dailySales[i - 1].date !== sale.date) && (() => {
                   const t = dayTotals.get(sale.date)!;
                   return (
                     <tr className="bg-brand/5 border-b border-border-custom">

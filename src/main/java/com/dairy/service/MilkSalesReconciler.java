@@ -28,6 +28,10 @@ public class MilkSalesReconciler {
     static final String ITEM = "Milk (COMBINED)";
     /** Calf feeding, valued at the month's paid milk rate, is listed as a sale to this in-house customer. */
     static final String CALF_ITEM = "Calf milk";
+    /** Calf milk is paid for when the calf is this many days old. */
+    static final int CALF_BILL_DAYS = 90;
+    /** Calf feeding is billed from this date on (when billing calf milk started). */
+    static final LocalDate CALF_SALES_FROM = LocalDate.of(2026, 10, 1);
     public static final String CALF_CUSTOMER = "Calf Feeding";
 
     @Autowired private MilkDispatchRepository dispatchRepository;
@@ -60,8 +64,14 @@ public class MilkSalesReconciler {
     @Transactional
     public Result reconcileRange(LocalDate from, LocalDate to, boolean apply, LocalDate calvesFrom) {
         Result total = new Result();
-        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
-            total.add(reconcile(d, apply, calvesFrom != null && !d.isBefore(calvesFrom)));
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) total.add(reconcile(d, apply, false));
+        if (calvesFrom != null) {
+            removeDailyCalfSales(apply, total);
+            Set<Long> calves = new LinkedHashSet<>();
+            for (MilkDispatch d : dispatchRepository.findByDateBetween(calvesFrom, to)) {
+                if ("CALF".equals(d.getDispatchType()) && d.getHerdId() != null) calves.add(d.getHerdId());
+            }
+            for (Long c : calves) reconcileCalf(c, apply, total, calvesFrom);
         }
         return total;
     }
@@ -72,7 +82,13 @@ public class MilkSalesReconciler {
 
     Result reconcile(LocalDate date, boolean apply, boolean calves) {
         Result r = new Result();
-        if (calves) reconcileCalves(date, apply, r);
+        if (calves) {
+            Set<Long> fed = new LinkedHashSet<>();
+            for (MilkDispatch d : dispatchRepository.findByDate(date)) {
+                if ("CALF".equals(d.getDispatchType()) && d.getHerdId() != null) fed.add(d.getHerdId());
+            }
+            for (Long c : fed) reconcileCalf(c, apply, r, CALF_SALES_FROM);
+        }
 
         // That day's customer dispatches, per customer
         Map<Long, double[]> sold = new LinkedHashMap<>();          // qty, amount
@@ -146,65 +162,85 @@ public class MilkSalesReconciler {
     }
 
     /**
-     * Calf feeding that day as one "Calf milk" sale: litres at the average rate the farm was paid that
-     * month, the calves' names in the buyer field. Never marked paid by itself.
+     * Calf milk is billed when the calf is 90 days old: everything she was fed up to her 90th day is one
+     * "Calf milk" sale dated that day; milk fed after it is billed on the day it was fed. Each litre is
+     * valued at the average rate the farm was paid in the month it was fed. One sale per calf per bill
+     * date, with the calf's name; never marked paid by itself. Feeding before `from` is left out.
      */
-    private void reconcileCalves(LocalDate date, boolean apply, Result r) {
-        double litres = 0;
-        LinkedHashSet<String> calves = new LinkedHashSet<>();
-        List<MilkDispatch> day = dispatchRepository.findByDate(date);
-        for (MilkDispatch d : day) {
-            if (!"CALF".equals(d.getDispatchType()) || d.getQuantity() == null || d.getQuantity() <= 0) continue;
-            litres += d.getQuantity();
-            if (d.getHerdId() != null && herdRepository != null) {
-                herdRepository.findById(d.getHerdId()).ifPresent(h ->
-                        calves.add(h.getAnimalName() != null && !h.getAnimalName().isBlank() ? h.getAnimalName().trim() : h.getTagNumber()));
-            }
-        }
-        List<Sale> mine = new ArrayList<>();
-        for (Sale s : saleRepository.findByDateBetween(date, date)) {
-            if (CALF_ITEM.equals(s.getItemName())) mine.add(s);
-        }
-        mine.sort(Comparator.comparing(Sale::getId));
-        if (litres <= 0 && mine.isEmpty()) return;
+    void reconcileCalf(Long herdId, boolean apply, Result r, LocalDate from) {
+        com.dairy.model.Herd calf = herdRepository != null ? herdRepository.findById(herdId).orElse(null) : null;
+        LocalDate billDay = calf != null && calf.getBirthDate() != null ? calf.getBirthDate().plusDays(CALF_BILL_DAYS) : null;
+        String name = calf == null ? "#" + herdId
+                : calf.getAnimalName() != null && !calf.getAnimalName().isBlank() ? calf.getAnimalName().trim() : calf.getTagNumber();
 
-        if (litres <= 0) {
-            for (Sale s : mine) {
+        Map<String, Double> rates = new HashMap<>();
+        TreeMap<LocalDate, double[]> bills = new TreeMap<>();   // bill date -> litres, amount
+        for (MilkDispatch d : dispatchRepository.findByDispatchTypeAndHerdId("CALF", herdId)) {
+            if (d.getQuantity() == null || d.getQuantity() <= 0 || d.getDate() == null) continue;
+            if (from != null && d.getDate().isBefore(from)) continue;
+            LocalDate bill = billDay == null || d.getDate().isAfter(billDay) ? d.getDate() : billDay;
+            double rate = rates.computeIfAbsent(d.getDate().toString().substring(0, 7), k -> monthRate(d.getDate()));
+            double[] t = bills.computeIfAbsent(bill, k -> new double[2]);
+            t[0] += d.getQuantity();
+            t[1] += d.getQuantity() * rate;
+        }
+
+        Map<LocalDate, List<Sale>> existing = new HashMap<>();
+        for (Sale s : saleRepository.findByItemNameOrderByIdAsc(CALF_ITEM)) {
+            if (herdId.equals(s.getHerdId())) existing.computeIfAbsent(s.getDate(), k -> new ArrayList<>()).add(s);
+        }
+
+        Customer calfCustomer = null;
+        for (Map.Entry<LocalDate, double[]> e : bills.entrySet()) {
+            List<Sale> mine = existing.getOrDefault(e.getKey(), List.of());
+            double litres = e.getValue()[0], amount = Math.round(e.getValue()[1]);
+            Sale keep = mine.isEmpty() ? new Sale() : mine.get(0);
+            if (mine.isEmpty()) { r.created++; r.addedAmount += (long) amount; }
+            for (Sale extra : mine.subList(Math.min(1, mine.size()), mine.size())) { r.removed++; r.removedRows.add(row(extra, e.getKey())); }
+            if (!apply) continue;
+            if (calfCustomer == null) calfCustomer = calfCustomer();
+            keep.setDate(e.getKey());
+            keep.setItemName(CALF_ITEM);
+            keep.setCustomer(calfCustomer);
+            keep.setHerdId(herdId);
+            keep.setQuantity(Math.round(litres * 100) / 100.0);
+            keep.setTotalAmount(amount);
+            keep.setPrice(litres > 0 ? Math.round(amount / litres * 100) / 100.0 : 0);
+            keep.setBuyerName(name != null && name.length() > 80 ? name.substring(0, 80) : name);
+            if (keep.getPaymentStatus() == null) keep.setPaymentStatus("PENDING");
+            saleRepository.save(keep);
+            if (mine.size() > 1) saleRepository.deleteAll(mine.subList(1, mine.size()));
+        }
+        // Bills that no longer have feeding behind them go, unless paid
+        existing.forEach((date, list) -> {
+            if (bills.containsKey(date)) return;
+            for (Sale s : list) {
                 if ("PAID".equalsIgnoreCase(s.getPaymentStatus())) { r.orphans++; continue; }
                 r.removed++;
                 r.removedRows.add(row(s, date));
                 if (apply) saleRepository.delete(s);
             }
-            return;
-        }
+        });
+    }
 
-        double rate = monthRate(date);
-        double amount = Math.round(litres * rate);
-        Sale keep = mine.isEmpty() ? new Sale() : mine.get(0);
-        if (mine.isEmpty()) { r.created++; r.addedAmount += (long) amount; }
-        for (Sale extra : mine.subList(Math.min(1, mine.size()), mine.size())) {
+    /** Calf milk sales made before calves were billed one by one (no calf on them, one per day): removed. */
+    void removeDailyCalfSales(boolean apply, Result r) {
+        for (Sale s : saleRepository.findByItemNameOrderByIdAsc(CALF_ITEM)) {
+            if (s.getHerdId() != null || "PAID".equalsIgnoreCase(s.getPaymentStatus())) continue;
             r.removed++;
-            r.removedRows.add(row(extra, date));
+            r.removedRows.add(row(s, s.getDate()));
+            if (apply) saleRepository.delete(s);
         }
-        if (!apply) return;
-        Customer calfCustomer = customerRepository.findFirstByNameIgnoreCase(CALF_CUSTOMER).orElseGet(() -> {
+    }
+
+    private Customer calfCustomer() {
+        return customerRepository.findFirstByNameIgnoreCase(CALF_CUSTOMER).orElseGet(() -> {
             Customer c = new Customer();
             c.setName(CALF_CUSTOMER);
             c.setPhone("-");
             c.setDefaultRate(0.0);
             return customerRepository.save(c);
         });
-        keep.setDate(date);
-        keep.setItemName(CALF_ITEM);
-        keep.setCustomer(calfCustomer);
-        keep.setQuantity(Math.round(litres * 100) / 100.0);
-        keep.setPrice(Math.round(rate * 100) / 100.0);
-        keep.setTotalAmount(amount);
-        String names = calves.isEmpty() ? null : String.join(", ", calves);
-        keep.setBuyerName(names == null ? null : names.length() > 80 ? names.substring(0, 80) : names);
-        if (keep.getPaymentStatus() == null) keep.setPaymentStatus("PENDING");
-        saleRepository.save(keep);
-        if (mine.size() > 1) saleRepository.deleteAll(mine.subList(1, mine.size()));
     }
 
     /** Average paid per litre across customer dispatches in the date's month; 0 when nothing was sold. */

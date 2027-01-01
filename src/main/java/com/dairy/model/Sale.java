@@ -35,6 +35,13 @@ public class Sale {
     private Customer customer;
 
     // Audit Fields (at the end)
+    /** The calf, for a "Calf milk" sale. */
+    @Column(name = "herd_id")
+    private Long herdId;
+
+    public Long getHerdId() { return herdId; }
+    public void setHerdId(Long herdId) { this.herdId = herdId; }
+
     /** Who bought it, for a Direct Selling (walk-in) sale; optional. */
     @Column(name = "buyer_name", length = 80)
     private String buyerName;
